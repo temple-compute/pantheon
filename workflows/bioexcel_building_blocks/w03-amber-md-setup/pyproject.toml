@@ -5,8 +5,10 @@ requires-python = ">=3.13"
 dependencies = [
   "horus-environments>=0.1.1",
   "horus-runtime>=0.1.6",
+  "horus-ssh",
 ]
 
 [tool.uv.sources]
 horus-runtime = { path = "/Users/user/Developer/horus-runtime" }
 horus-environments = { path = "/Users/user/Developer/horus-environments" }
+horus-ssh = { path = "../../../../horus-ssh" }
