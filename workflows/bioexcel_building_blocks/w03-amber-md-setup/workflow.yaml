@@ -8,10 +8,7 @@ _executor: &executor
   environment_file: conda_env.yaml
 
 _target: &target
-  kind: ssh
-  host: <hostname>
-  port: 22
-  username: <user>
+  kind: local
 
 tasks:
   - kind: horus_task
