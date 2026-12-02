@@ -1,5 +1,5 @@
 name: GROMACS system setup
-description: Build a solvated, neutral system in a cubic box from a PDB, ready to minimize.
+description: Prepare a solvated, neutral system in a cubic box from a PDB, ready to minimize.
 tags:
 - biobb
 - gromacs

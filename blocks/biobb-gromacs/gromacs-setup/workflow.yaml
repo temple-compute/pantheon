@@ -4,7 +4,7 @@ tasks:
 - kind: horus_task
   id: gromacs_setup
   name: GROMACS system setup
-  description: Build a solvated, neutral system in a cubic box from a PDB, ready to minimize.
+  description: Prepare a solvated, neutral system in a cubic box from a PDB, ready to minimize.
   inputs:
   - id: structure
     name: Structure (PDB)
