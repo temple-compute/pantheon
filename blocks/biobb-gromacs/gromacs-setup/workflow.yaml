@@ -1,0 +1,37 @@
+kind: horus_workflow
+name: GROMACS system setup
+tasks:
+- kind: horus_task
+  id: gromacs_setup
+  name: GROMACS system setup
+  description: Build a solvated, neutral system in a cubic box from a PDB, ready to minimize.
+  inputs:
+  - id: structure
+    name: Structure (PDB)
+    kind: file
+    path: structure.pdb
+  outputs:
+  - id: coordinates
+    name: Coordinates
+    kind: file
+    path: results/setup.gro
+  - id: topology
+    name: Topology (zip)
+    kind: file
+    path: results/setup_topology.zip
+  executor:
+    kind: conda_python_environment
+    conda: micromamba
+    python_version: '3.12'
+    channels:
+    - conda-forge
+    - bioconda
+    conda_requirements:
+    - biobb_gromacs==5.2.1
+    - biobb_analysis==5.2.1
+    - gromacs==2026.0
+  runtime:
+    kind: command
+    command: ln -sf ${structure} in_structure.pdb && pdb2gmx --input_pdb_path in_structure.pdb --output_gro_path system.gro --output_top_zip_path topology.zip && editconf --config '{"properties":{"box_type":"cubic","distance_to_molecule":1.0}}' --input_gro_path system.gro --output_gro_path boxed.gro && solvate --input_solute_gro_path boxed.gro --input_top_zip_path topology.zip --output_gro_path solvated.gro --output_top_zip_path solvated_topology.zip && grompp --config '{"properties":{"simulation_type":"ions","maxwarn":1}}' --input_gro_path solvated.gro --input_top_zip_path solvated_topology.zip --output_tpr_path ions.tpr && genion --config '{"properties":{"neutral":true}}' --input_tpr_path ions.tpr --input_top_zip_path solvated_topology.zip --output_gro_path ${coordinates} --output_top_zip_path ${topology}
+  target:
+    kind: local
