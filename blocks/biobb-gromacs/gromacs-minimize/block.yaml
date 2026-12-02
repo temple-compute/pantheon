@@ -1,0 +1,8 @@
+name: GROMACS minimization
+description: Minimize the energy with steepest descent.
+tags:
+- biobb
+- gromacs
+- md
+- pantheon
+example_inputs: []
