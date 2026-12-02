@@ -1,0 +1,26 @@
+kind: horus_workflow
+name: Square
+tasks:
+- kind: horus_task
+  id: square
+  name: Square
+  description: Multiply a number by itself.
+  inputs:
+  - id: number
+    name: Number
+    kind: number
+    path: params/number.txt
+    value: 3
+  outputs:
+  - id: square
+    name: Square
+    kind: number
+    path: results/square.txt
+  executor:
+    kind: shell
+  runtime:
+    kind: command
+    # ${square} would render the output's value; .path gives the file to write.
+    command: awk -v x=${number} 'BEGIN { printf "%.15g", x * x }' > ${square.path}
+  target:
+    kind: local
