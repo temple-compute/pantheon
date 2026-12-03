@@ -4,5 +4,7 @@ tags:
 - biobb
 - gromacs
 - structure
+- extract
+- pdb
 - pantheon
 example_inputs: []
