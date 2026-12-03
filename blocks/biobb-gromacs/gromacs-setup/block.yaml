@@ -1,0 +1,8 @@
+name: GROMACS system setup
+description: Prepare a solvated, neutral system in a cubic box from a PDB, ready to minimize.
+tags:
+- biobb
+- gromacs
+- md-setup
+- pantheon
+example_inputs: []

@@ -1,0 +1,44 @@
+kind: horus_workflow
+name: GROMACS structure to PDB
+tasks:
+- kind: horus_task
+  id: gromacs_to_pdb
+  name: GROMACS structure to PDB
+  description: Convert a GROMACS structure to PDB, keeping the selected atoms.
+  inputs:
+  - id: coordinates
+    name: Coordinates
+    kind: file
+    path: system.gro
+  - id: atoms
+    name: Atoms
+    kind: choice
+    path: params/atoms.txt
+    value: Protein
+    options:
+    - value: Protein
+    - value: non-Water
+      label: All but water
+    - value: System
+      label: All atoms
+  outputs:
+  - id: pdb
+    name: Structure (PDB)
+    kind: file
+    path: results/extracted.pdb
+  executor:
+    kind: conda_python_environment
+    conda: micromamba
+    python_version: '3.12'
+    channels:
+    - conda-forge
+    - bioconda
+    conda_requirements:
+    - biobb_gromacs==5.2.1
+    - biobb_analysis==5.2.1
+    - gromacs==2026.0
+  runtime:
+    kind: command
+    command: ln -sf ${coordinates} in_coordinates.gro && gmx_trjconv_str --config '{"properties":{"selection":"${atoms}"}}' --input_structure_path in_coordinates.gro --input_top_path in_coordinates.gro --output_str_path ${pdb}
+  target:
+    kind: local

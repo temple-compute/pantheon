@@ -1,0 +1,6 @@
+name: Square
+description: Multiply a number by itself.
+tags:
+- math
+- pantheon
+example_inputs: []
