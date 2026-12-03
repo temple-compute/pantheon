@@ -1,0 +1,217 @@
+kind: horus_workflow
+name: Lysozyme setup and minimization
+artifacts:
+- id: pdb_id
+  name: PDB ID
+  kind: string
+  path: params/pdb_id.txt
+  value: 1AKI
+  pattern: '[0-9][A-Za-z0-9]{3}'
+  min_length: 4
+  max_length: 4
+- id: steps
+  name: Steps
+  kind: number
+  path: params/steps.txt
+  value: 200
+  min: 1
+  step: 1
+- id: atoms
+  name: Atoms
+  kind: choice
+  path: params/atoms.txt
+  value: Protein
+  options:
+  - value: Protein
+  - value: non-Water
+    label: All but water
+  - value: System
+    label: All atoms
+tasks:
+- kind: horus_task
+  id: fetch_pdb
+  name: Fetch PDB structure
+  description: Download a structure from the RCSB PDB by its 4-letter code.
+  inputs:
+  - id: pdb_id
+    name: PDB ID
+    kind: string
+    path: params/pdb_id.txt
+    value: 1AKI
+    pattern: '[0-9][A-Za-z0-9]{3}'
+    min_length: 4
+    max_length: 4
+  outputs:
+  - id: structure
+    name: Structure
+    kind: file
+    path: results/structure.pdb
+  executor:
+    kind: conda_python_environment
+    conda: micromamba
+    python_version: '3.12'
+    channels:
+    - conda-forge
+    - bioconda
+    conda_requirements:
+    - biobb_io==5.2.3
+    - biobb_structure_utils==5.2.1
+    - biobb_model==5.2.1
+  runtime:
+    kind: command
+    command: pdb --config '{"properties":{"pdb_code":"${pdb_id}","filter":["ATOM","HETATM"]}}' --output_pdb_path ${structure}
+  target:
+    kind: local
+- kind: horus_task
+  id: gromacs_setup
+  name: GROMACS system setup
+  description: Prepare a solvated, neutral system in a cubic box from a PDB, ready to minimize.
+  inputs:
+  - id: structure
+    name: Structure (PDB)
+    kind: file
+    path: structure.pdb
+  outputs:
+  - id: coordinates
+    name: Coordinates
+    kind: file
+    path: results/setup.gro
+  - id: topology
+    name: Topology (zip)
+    kind: file
+    path: results/setup_topology.zip
+  executor:
+    kind: conda_python_environment
+    conda: micromamba
+    python_version: '3.12'
+    channels:
+    - conda-forge
+    - bioconda
+    conda_requirements:
+    - biobb_gromacs==5.2.1
+    - biobb_analysis==5.2.1
+    - gromacs==2026.0
+  runtime:
+    kind: command
+    command: ln -sf ${structure} in_structure.pdb && pdb2gmx --input_pdb_path in_structure.pdb --output_gro_path system.gro --output_top_zip_path topology.zip && editconf --config '{"properties":{"box_type":"cubic","distance_to_molecule":1.0}}' --input_gro_path system.gro --output_gro_path boxed.gro && solvate --input_solute_gro_path boxed.gro --input_top_zip_path topology.zip --output_gro_path solvated.gro --output_top_zip_path solvated_topology.zip && grompp --config '{"properties":{"simulation_type":"ions","maxwarn":1}}' --input_gro_path solvated.gro --input_top_zip_path solvated_topology.zip --output_tpr_path ions.tpr && genion --config '{"properties":{"neutral":true}}' --input_tpr_path ions.tpr --input_top_zip_path solvated_topology.zip --output_gro_path ${coordinates} --output_top_zip_path ${topology}
+  target:
+    kind: local
+- kind: horus_task
+  id: gromacs_minimize
+  name: GROMACS minimization
+  description: Minimize the energy with steepest descent.
+  inputs:
+  - id: coordinates
+    name: Coordinates
+    kind: file
+    path: system.gro
+  - id: topology
+    name: Topology (zip)
+    kind: file
+    path: topology.zip
+  - id: steps
+    name: Steps
+    kind: number
+    path: params/steps.txt
+    value: 200
+    min: 1
+    step: 1
+  outputs:
+  - id: minimized
+    name: Minimized coordinates
+    kind: file
+    path: results/minimized.gro
+  - id: log
+    name: Energy log
+    kind: file
+    path: results/minimization.log
+  resources:
+    cpus: 2
+    memory_gb: 4
+    walltime: 01:00:00
+  executor:
+    kind: conda_python_environment
+    conda: micromamba
+    python_version: '3.12'
+    channels:
+    - conda-forge
+    - bioconda
+    conda_requirements:
+    - biobb_gromacs==5.2.1
+    - biobb_analysis==5.2.1
+    - gromacs==2026.0
+  runtime:
+    kind: command
+    command: ln -sf ${coordinates} in_coordinates.gro && ln -sf ${topology} in_topology.zip && grompp --config '{"properties":{"simulation_type":"minimization","mdp":{"nsteps":${steps}}}}' --input_gro_path in_coordinates.gro --input_top_zip_path in_topology.zip --output_tpr_path minimization.tpr && mdrun --config '{"properties":{"num_threads":2}}' --input_tpr_path minimization.tpr --output_gro_path ${minimized} --output_trr_path minimization.trr --output_edr_path minimization.edr --output_log_path ${log}
+  target:
+    kind: local
+- kind: horus_task
+  id: gromacs_to_pdb
+  name: GROMACS structure to PDB
+  description: Convert a GROMACS structure to PDB, keeping the selected atoms.
+  inputs:
+  - id: coordinates
+    name: Coordinates
+    kind: file
+    path: system.gro
+  - id: atoms
+    name: Atoms
+    kind: choice
+    path: params/atoms.txt
+    value: Protein
+    options:
+    - value: Protein
+    - value: non-Water
+      label: All but water
+    - value: System
+      label: All atoms
+  outputs:
+  - id: pdb
+    name: Structure (PDB)
+    kind: file
+    path: results/extracted.pdb
+  executor:
+    kind: conda_python_environment
+    conda: micromamba
+    python_version: '3.12'
+    channels:
+    - conda-forge
+    - bioconda
+    conda_requirements:
+    - biobb_gromacs==5.2.1
+    - biobb_analysis==5.2.1
+    - gromacs==2026.0
+  runtime:
+    kind: command
+    command: ln -sf ${coordinates} in_coordinates.gro && gmx_trjconv_str --config '{"properties":{"selection":"${atoms}"}}' --input_structure_path in_coordinates.gro --input_top_path in_coordinates.gro --output_str_path ${pdb}
+  target:
+    kind: local
+edges:
+- source: artifact-pdb_id
+  source_output: pdb_id
+  target: fetch_pdb
+  target_input: pdb_id
+- source: fetch_pdb
+  source_output: structure
+  target: gromacs_setup
+  target_input: structure
+- source: gromacs_setup
+  source_output: coordinates
+  target: gromacs_minimize
+  target_input: coordinates
+- source: gromacs_setup
+  source_output: topology
+  target: gromacs_minimize
+  target_input: topology
+- source: artifact-steps
+  source_output: steps
+  target: gromacs_minimize
+  target_input: steps
+- source: gromacs_minimize
+  source_output: minimized
+  target: gromacs_to_pdb
+  target_input: coordinates
+- source: artifact-atoms
+  source_output: atoms
+  target: gromacs_to_pdb
+  target_input: atoms

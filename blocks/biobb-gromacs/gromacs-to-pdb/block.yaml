@@ -1,0 +1,10 @@
+name: GROMACS structure to PDB
+description: Convert a GROMACS structure to PDB, keeping the selected atoms.
+tags:
+- biobb
+- gromacs
+- structure
+- extract
+- pdb
+- pantheon
+example_inputs: []
