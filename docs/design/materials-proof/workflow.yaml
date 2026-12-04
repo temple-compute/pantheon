@@ -1,0 +1,135 @@
+kind: horus_workflow
+name: Materials conventions proof
+# Wave 0 proof for workflows/materials: one atomate2 force-field job per
+# task in a shared CPU uv env, and a horus_map over a folder of structures.
+# relax -> strains -> [map] static per volume -> EOS fit.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_materials_proof"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "01:00:00"
+
+artifacts:
+  - id: structure
+    name: Input structure
+    description: Any pymatgen-readable structure (CIF, POSCAR, pymatgen JSON).
+    kind: file
+    path: examples/Si.cif
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+tasks:
+  - kind: horus_task
+    id: relax
+    name: Relax
+    inputs:
+      - {id: structure, name: Input structure, kind: file, path: examples/Si.cif}
+      - *force_field
+    outputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/ff.py
+      args: relax --structure ${structure} --ff ${force_field} --out ${relaxed}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: strains
+    name: Strained volumes
+    inputs:
+      - {id: relaxed_in, name: Relaxed structure, kind: file, path: results/relaxed.json}
+    outputs:
+      - {id: strained, name: Strained structures, kind: folder, path: strained/}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/ff.py
+      args: strains --structure ${relaxed_in} --n 5 --max-strain 0.03 --out ${strained}
+    target:
+      kind: local
+
+  # One clone per file in strained/. ${item} is that file; ${statics} is the
+  # clone's own slot dir (statics/v0/, statics/v1/, ...).
+  - kind: horus_map
+    id: static
+    name: Static per volume
+    over:
+      input_id: strained_in
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    inputs:
+      - {id: strained_in, name: Strained structures, kind: folder, path: strained/}
+      - *force_field
+    outputs:
+      - {id: statics, name: Statics, kind: folder, path: statics/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/ff.py
+      args: static --structure ${item} --ff ${force_field} --out ${statics}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: fit
+    name: EOS fit
+    inputs:
+      - {id: statics_in, name: Statics, kind: folder, path: statics/}
+    outputs:
+      - {id: eos_csv, name: E-V points, kind: file, path: results/eos.csv}
+      - {id: eos_json, name: EOS fit, kind: file, path: results/eos.json}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/ff.py
+      args: fit --statics ${statics_in} --out-csv ${eos_csv} --out-json ${eos_json}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
+  - {source: artifact-force_field, source_output: force_field, target: relax, target_input: force_field}
+  - {source: relax, source_output: relaxed, target: strains, target_input: relaxed_in}
+  - {source: strains, source_output: strained, target: static, target_input: strained_in}
+  - {source: artifact-force_field, source_output: force_field, target: static, target_input: force_field}
+  - {source: static, source_output: statics, target: fit, target_input: statics_in}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
