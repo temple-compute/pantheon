@@ -399,6 +399,10 @@ so it is a fan-out: do not call it, map over its inner maker instead.
   runs the extra MDs in-process with the same rule (`:135` to `:151`),
   capped at a few attempts -> production MD -> quench (`FastQuenchMaker`
   `:317` or `SlowQuenchMaker` `:394`, each a single task).
+  Port as built (coordinator decision after review): V0 is bracketed only when
+  the grid pressures change sign; each extra MD goes one grid step past the
+  edge instead of upstream's 0.5 `min_strain` (which can reach 1/8 volume),
+  at most 3, then the task fails.
 
 ### W-66 ApproxNEB (`forcefields/flows/approx_neb.py:17` `ForceFieldApproxNebFromEndpointsMaker`, base `common/flows/approx_neb.py:243`)
 - relax host, insert ion: `get_endpoints_and_relax` (R, `common/jobs/approx_neb.py:26`);
