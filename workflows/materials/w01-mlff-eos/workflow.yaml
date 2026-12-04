@@ -39,6 +39,9 @@ _env_gpu: &env_gpu
   environment_dir: "../../.horus_uv_env_w60_gpu"
   env:
     UV_TORCH_BACKEND: auto
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
 
 _small: &small
   cpus: 1
@@ -66,29 +69,21 @@ artifacts:
       - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
       - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
 
-  - &strain_min
-    id: strain_min
-    name: Minimum linear strain
-    kind: number
-    path: params/strain_min.json
-    value: -0.05
-    min: -0.2
-    max: 0
-    step: 0.01
-
-  - &strain_max
-    id: strain_max
+  - &max_strain
+    id: max_strain
     name: Maximum linear strain
+    description: Strains run from minus to plus this value.
     kind: number
-    path: params/strain_max.json
+    path: params/max_strain.json
     value: 0.05
-    min: 0
-    max: 0.2
+    min: 0.01
+    max: 0.1
     step: 0.01
 
   - &number_of_frames
     id: number_of_frames
-    name: Volumes
+    name: Strained volumes
+    description: Number of strained cells besides the relaxed one.
     kind: number
     path: params/number_of_frames.json
     value: 6
@@ -122,8 +117,7 @@ tasks:
     description: Isotropic linear strains of the relaxed cell.
     inputs:
       - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
-      - *strain_min
-      - *strain_max
+      - *max_strain
       - *number_of_frames
     outputs:
       - {id: volumes, name: Strained structures, kind: folder, path: strained/}
@@ -133,8 +127,8 @@ tasks:
       kind: python_script
       script: scripts/eos.py
       args: >-
-        volumes --structure ${relaxed} --strain-min ${strain_min}
-        --strain-max ${strain_max} --frames ${number_of_frames} --out ${volumes}
+        volumes --structure ${relaxed} --max-strain ${max_strain}
+        --frames ${number_of_frames} --out ${volumes}
     target:
       kind: local
 
@@ -166,7 +160,7 @@ tasks:
   - kind: horus_task
     id: fit
     name: EOS fit
-    description: Fits the energy-volume points to five EOS models with atomate2's PostProcessEosEnergy.
+    description: Fits the relaxed cell and the fixed-volume points to five EOS models with atomate2's PostProcessEosEnergy.
     inputs:
       - {id: eos_relax, name: Fixed-volume relaxes, kind: folder, path: eos_relaxes/}
       - {id: initial_relax, name: Relaxed energy and volume, kind: file, path: results/initial_relax.json}
@@ -214,8 +208,7 @@ edges:
   - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
   - {source: artifact-force_field, source_output: force_field, target: relax, target_input: force_field}
   - {source: relax, source_output: relaxed, target: volumes, target_input: relaxed}
-  - {source: artifact-strain_min, source_output: strain_min, target: volumes, target_input: strain_min}
-  - {source: artifact-strain_max, source_output: strain_max, target: volumes, target_input: strain_max}
+  - {source: artifact-max_strain, source_output: max_strain, target: volumes, target_input: max_strain}
   - {source: artifact-number_of_frames, source_output: number_of_frames, target: volumes, target_input: number_of_frames}
   - {source: volumes, source_output: volumes, target: eos_relax, target_input: volumes}
   - {source: artifact-force_field, source_output: force_field, target: eos_relax, target_input: force_field}
