@@ -1,0 +1,16 @@
+# Materials: atomate2 force-field workflows
+
+Native Horus ports of the [atomate2](https://github.com/materialsproject/atomate2) force-field flows from the Materials Project. Every workflow runs with machine-learned interatomic potentials (MACE-MP-0 by default) and fans the expensive steps out as parallel tasks.
+
+## Workflows
+
+| # | Directory | Workflow | Upstream |
+|---|---|---|---|
+| 01 | [w01-mlff-eos](w01-mlff-eos/) | Equation of State | [atomate2 `ForceFieldEosMaker`](https://github.com/materialsproject/atomate2) (BSD) |
+| 02 | [w02-mlff-elastic](w02-mlff-elastic/) | Elastic Tensor | [atomate2 `ElasticMaker`](https://github.com/materialsproject/atomate2) (BSD) |
+| 03 | [w03-mlff-phonons](w03-mlff-phonons/) | Phonons | [atomate2 `PhononMaker`](https://github.com/materialsproject/atomate2) (BSD) |
+| 04 | [w04-mlff-gruneisen](w04-mlff-gruneisen/) | Grüneisen Parameters | [atomate2 `GruneisenMaker`](https://github.com/materialsproject/atomate2) (BSD) |
+| 05 | [w05-mlff-qha](w05-mlff-qha/) | Quasi-Harmonic Approximation | [atomate2 `ForceFieldQhaMaker`](https://github.com/materialsproject/atomate2) (BSD) |
+| 06 | [w06-mlff-mpmorph](w06-mlff-mpmorph/) | MPMorph Amorphous Structures | [atomate2 `MPMorphMLFFMDMaker`](https://github.com/materialsproject/atomate2) (BSD) |
+| 07 | [w07-mlff-approxneb](w07-mlff-approxneb/) | ApproxNEB Ion Migration | [atomate2 `ForceFieldApproxNebFromEndpointsMaker`](https://github.com/materialsproject/atomate2) (BSD) |
+| 08 | [w08-mlff-relax-screen](w08-mlff-relax-screen/) | Relax and Stability Screen | [atomate2 force-field jobs](https://github.com/materialsproject/atomate2) (BSD) |
