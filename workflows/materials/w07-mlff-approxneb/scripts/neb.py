@@ -19,6 +19,7 @@ Usage:
 
 import argparse
 import csv
+import gzip
 import json
 import math
 import shutil
@@ -151,6 +152,23 @@ def check_chgcar(chg: Structure, host_s: Structure) -> None:
                          f"{np.round(host_s.lattice.abc, 3).tolist()} A by more than 5 %")
 
 
+def read_chgcar(path: Path):
+    """Plain or gzipped CHGCAR: an upload keeps the declared name, and monty picks gzip from the extension."""
+    from pymatgen.io.vasp.outputs import Chgcar
+
+    with open(path, "rb") as fh:
+        gz = fh.read(2) == b"\x1f\x8b"
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(path)
+        if gz:
+            src = Path(tmp) / "CHGCAR.gz"
+            src.symlink_to(Path(path).resolve())
+        try:
+            return Chgcar.from_file(str(src))
+        except Exception as e:
+            raise SystemExit(f"{path}: not a VASP CHGCAR, plain or gzipped ({type(e).__name__}: {e})") from e
+
+
 def images(a: argparse.Namespace) -> None:
     from atomate2.common.jobs.approx_neb import get_hop_distance_from_endpoints
     from emmet.core.neb import HopFailureReason
@@ -159,9 +177,7 @@ def images(a: argparse.Namespace) -> None:
     calcs = loadfn(a.endpoints)
     chgcar = None
     if a.chgcar.stat().st_size > 0:
-        from pymatgen.io.vasp.outputs import Chgcar
-
-        chgcar = Chgcar.from_file(str(a.chgcar))
+        chgcar = read_chgcar(a.chgcar)
         host_s = next(iter(calcs.values()))["structure"].copy()
         host_s.remove_sites([0])  # the inserted ion
         check_chgcar(chgcar.structure, host_s)
@@ -340,6 +356,20 @@ def selftest() -> None:
     pf = make_images(eps["0"], eps["1"], "Li", 3, "none", chg)
     assert len(pf) == 3 and "selective_dynamics" not in pf[0].site_properties
     check_chgcar(chg.structure, _si_host())
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "no_chgcar"
+        chg.write_file(str(f))
+        plain = f.read_bytes()
+        for data in (plain, gzip.compress(plain)):
+            f.write_bytes(data)
+            back = read_chgcar(f)
+            assert np.allclose(back.data["total"], chg.data["total"], rtol=1e-4) and len(back.structure) == 8
+        f.write_bytes(gzip.compress(b"not a chgcar"))
+        try:
+            read_chgcar(f)
+            raise AssertionError("garbage read as a CHGCAR")
+        except SystemExit:
+            pass
     for wrong in (_si_host().get_primitive_structure(), _si_host() * (1, 1, 2)):
         try:
             check_chgcar(chg.structure, wrong)
