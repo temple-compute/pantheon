@@ -61,7 +61,7 @@ def hull_plot(h: dict) -> str:
 
 def bars(rows: list[dict]) -> str:
     """Energy above hull per library structure, lowest first."""
-    rows = [r for r in rows if r["source"] == "library"]
+    rows = [r for r in rows if r["source"] == "library" and r["e_above_hull_eV_atom"]]
     bh, top = 20, 12
     H = top + bh * len(rows) + 28
     left = 170
@@ -93,6 +93,8 @@ def build(screen: Path, hull: Path, ff: str, out: Path) -> int:
         "<tr>" + "".join(f"<td>{html.escape(v)}</td>" for v in r.values()) + "</tr>" for r in rows
     )
     stable = ", ".join(h["stable"]) or "none"
+    unconv = h.get("unconverged") or []
+    unconv = f" Not converged, left out of the hull: {html.escape(', '.join(unconv))}." if unconv else ""
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stability screen</title>
@@ -106,7 +108,7 @@ svg {{ width:100%; height:auto; }} svg text {{ fill:var(--fg); font-size:11px; }
 figure {{ margin:1.5rem 0; }} figcaption {{ font-weight:500; }} .big {{ font-size:1.6rem; font-weight:600; }}
 </style></head><body>
 <h1>{html.escape("-".join(h["elements"]))} stability screen</h1>
-<p><span class="big">{h["n_on_hull"]} of {h["n_library"]}</span> structures on the hull with {html.escape(ff)}: {html.escape(stable)}.</p>
+<p><span class="big">{h["n_on_hull"]} of {h["n_library"]}</span> structures on the hull with {html.escape(ff)}: {html.escape(stable)}.{unconv}</p>
 {hull_plot(h) if len(h["elements"]) == 2 else ""}
 {bars(rows)}
 <div class="wrap"><table><tr>{head}</tr>{body}</table></div>
@@ -125,18 +127,19 @@ def _selftest() -> None:
             "AB,library,AB,2,Pm-3m,Pm-3m,1.0,5,True,-1.8,-0.3,0.0,True\n"
             "A,reference,A,1,Fm-3m,Fm-3m,0.5,3,True,-1.0,0.0,0.0,True\n"
             "AB_b,library,AB,2,Fm-3m,Fm-3m,2.0,9,True,-1.7,-0.2,0.1,False\n"
+            "AB_x,library,AB,2,Fm-3m,Fm-3m,2.0,500,False,-2.5,,,False\n"
         )
         pts = [{"name": "A", "x": 0, "e_form": 0, "e_above_hull": 0, "on_hull": True},
                {"name": "AB", "x": 0.5, "e_form": -0.3, "e_above_hull": 0, "on_hull": True},
                {"name": "AB_b", "x": 0.5, "e_form": -0.2, "e_above_hull": 0.1, "on_hull": False},
                {"name": "B", "x": 1, "e_form": 0, "e_above_hull": 0, "on_hull": True}]
-        h = {"elements": ["A", "B"], "n_library": 2, "n_on_hull": 1, "stable": ["AB (AB)"], "points": pts,
-             "hull": [[0, 0], [0.5, -0.3], [1, 0]]}
+        h = {"elements": ["A", "B"], "n_library": 3, "n_on_hull": 1, "stable": ["AB (AB)"], "points": pts,
+             "hull": [[0, 0], [0.5, -0.3], [1, 0]], "unconverged": ["AB_x"]}
         (d / "h.json").write_text(json.dumps(h))
-        assert build(d / "s.csv", d / "h.json", "MACE-MP-0", d / "r.html") == 3
+        assert build(d / "s.csv", d / "h.json", "MACE-MP-0", d / "r.html") == 4
         page = (d / "r.html").read_text()
-        assert "1 of 2</span>" in page and "AB (AB)" in page, page
-        assert page.count("<circle") == 4 and page.count("<rect") == 2 and page.count("<tr>") == 4, page
+        assert "1 of 3</span>" in page and "AB (AB)" in page and "left out of the hull: AB_x" in page, page
+        assert page.count("<circle") == 4 and page.count("<rect") == 2 and page.count("<tr>") == 5, page
         h["elements"] = ["A", "B", "C"]
         (d / "h.json").write_text(json.dumps(h))
         build(d / "s.csv", d / "h.json", "MACE-MP-0", d / "r.html")
