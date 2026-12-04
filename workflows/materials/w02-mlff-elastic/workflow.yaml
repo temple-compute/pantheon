@@ -1,0 +1,240 @@
+kind: horus_workflow
+name: Elastic Tensor
+# Port of atomate2's force-field ElasticMaker: tight relax, symmetry-reduced
+# deformations, a fixed-cell relax per deformation, then the tensor fit.
+
+# --- reusable blocks -------------------------------------------------------
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w61"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "01:00:00"
+
+# For large cells on a GPU node. It also needs its own executor with
+# UV_TORCH_BACKEND: auto and a different environment_dir.
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 16
+  walltime: "01:00:00"
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:10:00"
+
+artifacts:
+  - id: structure
+    name: Input structure
+    description: Any pymatgen-readable structure (CIF, POSCAR, pymatgen JSON). The example is the 8-atom conventional Si cell.
+    kind: file
+    path: examples/Si.cif
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+  - &fmax
+    id: fmax
+    name: Force threshold (eV/Å)
+    description: Force threshold for both relaxations.
+    kind: number
+    path: params/fmax.json
+    value: 0.00001
+    min: 0.000001
+    max: 0.05
+    step: 0.000001
+
+  - id: max_strain
+    name: Maximum strain
+    description: Largest strain magnitude applied per Voigt component.
+    kind: number
+    path: params/max_strain.json
+    value: 0.01
+    min: 0.001
+    max: 0.05
+    step: 0.001
+
+  - id: n_strains
+    name: Strains per component
+    description: Evenly spaced strains from -max to +max; a zero strain is dropped.
+    kind: number
+    path: params/n_strains.json
+    value: 5
+    min: 3
+    max: 11
+    step: 2
+
+  - &symprec
+    id: symprec
+    name: Symmetry tolerance (Å)
+    description: spglib tolerance for reducing and expanding the deformations.
+    kind: number
+    path: params/symprec.json
+    value: 0.1
+    min: 0.001
+    max: 0.5
+    step: 0.001
+
+tasks:
+  - kind: horus_task
+    id: relax
+    name: Tight relax
+    description: Cell and ion relaxation with fixed symmetry; its stress is the equilibrium stress.
+    inputs:
+      - {id: structure, name: Input structure, kind: file, path: examples/Si.cif}
+      - *force_field
+      - *fmax
+    outputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+      - {id: equilibrium, name: Equilibrium stress, kind: file, path: results/equilibrium.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/elastic.py
+      args: relax --structure ${structure} --ff ${force_field} --fmax ${fmax} --out ${relaxed} --out-eq ${equilibrium}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: deform
+    name: Deformations
+    description: Symmetry-reduced strain set from atomate2's generate_elastic_deformations.
+    inputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+      - {id: max_strain, name: Maximum strain, kind: number, path: params/max_strain.json}
+      - {id: n_strains, name: Strains per component, kind: number, path: params/n_strains.json}
+      - *symprec
+    outputs:
+      - {id: deformed, name: Deformed structures, kind: folder, path: deformed/}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/elastic.py
+      args: >-
+        deform --structure ${relaxed} --max-strain ${max_strain}
+        --n-strains ${n_strains} --symprec ${symprec} --out ${deformed}
+    target:
+      kind: local
+
+  # One clone per file in deformed/; ${strains} is the clone's slot dir.
+  - kind: horus_map
+    id: strain
+    name: Relax per deformation
+    description: Fixed-cell ion relaxation of each deformed structure.
+    over:
+      input_id: deformed
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    inputs:
+      - {id: deformed, name: Deformed structures, kind: folder, path: deformed/}
+      - *force_field
+      - *fmax
+    outputs:
+      - {id: strains, name: Deformation stresses, kind: folder, path: strains/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/elastic.py
+      args: strain --item ${item} --ff ${force_field} --fmax ${fmax} --out ${strains}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: fit
+    name: Fit tensor
+    description: atomate2's fit_elastic_tensor (finite differences, order 2) and the derived moduli.
+    inputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+      - {id: equilibrium, name: Equilibrium stress, kind: file, path: results/equilibrium.json}
+      - {id: strains, name: Deformation stresses, kind: folder, path: strains/}
+      - *symprec
+    outputs:
+      - {id: elastic_doc, name: Elastic document, kind: file, path: results/elastic.json}
+      - {id: tensor, name: Elastic tensor (GPa), kind: file, path: results/elastic_tensor.csv}
+      - {id: points, name: Fit points, kind: file, path: results/fit_points.csv}
+      - {id: summary, name: Summary, kind: file, path: results/summary.json}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/elastic.py
+      args: >-
+        fit --structure ${relaxed} --eq ${equilibrium} --strains ${strains}
+        --symprec ${symprec} --out-doc ${elastic_doc} --out-tensor ${tensor}
+        --out-points ${points} --out-json ${summary}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: report
+    name: Elastic report
+    description: Tensor grid, stress-strain plot and moduli in one HTML page.
+    inputs:
+      - {id: tensor, name: Elastic tensor (GPa), kind: file, path: results/elastic_tensor.csv}
+      - {id: points, name: Fit points, kind: file, path: results/fit_points.csv}
+      - {id: summary, name: Summary, kind: file, path: results/summary.json}
+    outputs:
+      - {id: report, name: Elastic report, kind: file, path: results/report.html}
+    executor:
+      kind: shell
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: --tensor ${tensor} --points ${points} --summary ${summary} --out ${report}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
+  - {source: artifact-force_field, source_output: force_field, target: relax, target_input: force_field}
+  - {source: artifact-fmax, source_output: fmax, target: relax, target_input: fmax}
+  - {source: relax, source_output: relaxed, target: deform, target_input: relaxed}
+  - {source: artifact-max_strain, source_output: max_strain, target: deform, target_input: max_strain}
+  - {source: artifact-n_strains, source_output: n_strains, target: deform, target_input: n_strains}
+  - {source: artifact-symprec, source_output: symprec, target: deform, target_input: symprec}
+  - {source: deform, source_output: deformed, target: strain, target_input: deformed}
+  - {source: artifact-force_field, source_output: force_field, target: strain, target_input: force_field}
+  - {source: artifact-fmax, source_output: fmax, target: strain, target_input: fmax}
+  - {source: relax, source_output: relaxed, target: fit, target_input: relaxed}
+  - {source: relax, source_output: equilibrium, target: fit, target_input: equilibrium}
+  - {source: strain, source_output: strains, target: fit, target_input: strains}
+  - {source: artifact-symprec, source_output: symprec, target: fit, target_input: symprec}
+  - {source: fit, source_output: tensor, target: report, target_input: tensor}
+  - {source: fit, source_output: points, target: report, target_input: points}
+  - {source: fit, source_output: summary, target: report, target_input: summary}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
