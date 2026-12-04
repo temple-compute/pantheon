@@ -6,7 +6,7 @@ Thermal expansion, Gibbs free energy and bulk modulus against temperature from a
 
 ## Overview
 
-A native port of atomate2's `ForceFieldQhaMaker`. The structure is relaxed with MACE-MP-0 (or another force field) and strained isotropically, each volume gets a fixed-volume relax, phonopy displaces one shared supercell per volume, every displaced supercell gets its forces as its own parallel task, and phonopy's QHA fits the free energy of all volumes at each temperature. Electronic free energy is not included. The workflow has 7 tasks.
+A native port of atomate2's `ForceFieldQhaMaker`. The structure is relaxed with MACE-MP-0 (or another force field) and strained isotropically, each volume gets a fixed-volume relax, phonopy displaces one shared supercell per volume, every displaced supercell gets its forces as its own parallel task, and phonopy's QHA fits the free energy of all volumes at each temperature. Electronic free energy is not included. Any relax that does not converge stops the run. The workflow has 7 tasks.
 
 ## Pipeline
 
@@ -33,12 +33,12 @@ report         F(V), V, α, B, Cp, G, γ against T                ──► resu
 
 | id | Default | Meaning |
 |---|---|---|
-| `structure` | `examples/Si.cif` | Input structure |
+| `structure` | `examples/Si.cif` | CIF, POSCAR or pymatgen JSON |
 | `force_field` | `MACE-MP-0` | MACE-MP-0, MACE-MPA-0, MACE-MP-0b3, CHGNet, MatPES-PBE or MatPES-r2SCAN |
 | `max_strain` | 0.05 | Linear strains from -0.05 to 0.05 |
 | `number_of_frames` | 6 | Strained cells besides the relaxed one |
 | `min_length` | 10 | Minimum supercell length (Å); atomate2 uses 20 |
-| `prefer_90_degrees` | false | Prefer a right-angle supercell; atomate2 uses true, which gives 360 atoms for the Si example |
+| `prefer_90_degrees` | false | Right-angle supercell; atomate2 uses true, which gives 360 atoms for the Si example |
 | `eos_type` | `vinet` | `vinet`, `birch_murnaghan` or `murnaghan` |
 | `pressure` | 0 | Pressure (GPa) |
 | `ignore_imaginary_modes` | false | Keep volumes with imaginary modes in the fit |
