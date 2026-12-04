@@ -1,16 +1,19 @@
-"""Build workflows/**/assets/cover.svg from .github/scripts/covers.json.
+"""Build workflows/**/assets/cover.svg (and logo.svg) from .github/scripts/covers.json.
 
 Each cover is a dark text panel on the left and an Unsplash photo on the right
 (free Unsplash License, no Unsplash+ photos). Text comes from the "text" lines
-in covers.json: badge, title lines, tools.
+in covers.json: badge, title lines, tools. A workflow without its own tool
+logo (no "logo": "own") also gets a matching square icon, logo.svg: a crop of
+its cover photo, or the nf-core mark for nf-core ports.
 
 Run from the repo root, then render the PNGs:
   uv run --with cairosvg --with pillow python .github/scripts/make_covers.py [slug...]
-  uv run --with cairosvg python .github/scripts/render_assets.py workflows/*/*/assets/cover.svg
+  uv run --with cairosvg python .github/scripts/render_assets.py workflows/*/*/assets/{cover,logo}.svg
 The PNG render needs the Inter font installed (falls back to DejaVu Sans).
 """
 
 import base64
+import functools
 import io
 import json
 import sys
@@ -23,7 +26,9 @@ from PIL import Image, ImageChops, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 COVERS = json.loads((ROOT / ".github/scripts/covers.json").read_text())
-NFCORE_LOGO = "https://raw.githubusercontent.com/nf-core/logos/master/nf-core-logos/nf-core-logo-darkbg.svg"
+NFCORE_LOGOS = "https://raw.githubusercontent.com/nf-core/logos/master/nf-core-logos"
+NFCORE_LOGO = f"{NFCORE_LOGOS}/nf-core-logo-darkbg.svg"
+ICON = 512
 
 W, H = 1600, 400
 PANEL = "#0f1419"
@@ -58,17 +63,17 @@ def data_uri(im, fmt):
     return f"data:image/{fmt};base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+@functools.cache
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "pantheon-covers"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read()
 
 
-def photo(spec):
+def photo(spec, tw=W - PHOTO_X, th=H):
     im = Image.open(io.BytesIO(fetch(f"https://images.unsplash.com/{spec['photo']}?w=2400&q=90&fm=jpg")))
     if spec.get("rotate"):
         im = im.rotate(spec["rotate"], expand=True)
-    tw, th = W - PHOTO_X, H
     scale = max(tw / im.width, th / im.height) * spec.get("zoom", 1)
     im = im.resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS)
     fx, fy = spec.get("focus", [0.5, 0.5])
@@ -131,7 +136,26 @@ def cover(slug, spec):
     return "\n".join(out)
 
 
+def icon(spec):
+    """Square icon for a workflow without its own tool logo: the cover photo, or the nf-core mark."""
+    if spec.get("logo") == "nf-core":
+        png = cairosvg.svg2png(bytestring=fetch(f"{NFCORE_LOGOS}/nf-core-logo-square.svg"), output_width=ICON * 7 // 10)
+        im = Image.new("RGBA", (ICON, ICON), "#faf9f6")
+        mark = Image.open(io.BytesIO(png)).convert("RGBA")
+        im.alpha_composite(mark, ((ICON - mark.width) // 2, (ICON - mark.height) // 2))
+        uri = data_uri(im, "png")
+    else:
+        uri = data_uri(photo(spec, ICON, ICON), "jpeg")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{ICON}" height="{ICON}" viewBox="0 0 {ICON} {ICON}">\n'
+            f'<image width="{ICON}" height="{ICON}" xlink:href="{uri}"/>\n</svg>\n')
+
+
 for slug in sys.argv[1:] or COVERS:
-    path = ROOT / slug / "assets/cover.svg"
-    path.write_text(cover(slug, COVERS[slug]))
-    print(path.relative_to(ROOT))
+    spec = COVERS[slug]
+    paths = {"cover.svg": cover(slug, spec)}
+    if spec.get("logo") != "own":
+        paths["logo.svg"] = icon(spec)
+    for name, svg in paths.items():
+        path = ROOT / slug / "assets" / name
+        path.write_text(svg)
+        print(path.relative_to(ROOT))
