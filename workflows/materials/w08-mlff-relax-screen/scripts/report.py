@@ -34,7 +34,7 @@ def hull_plot(h: dict) -> str:
     dots = "".join(
         f'<circle cx="{X(p["x"]):.1f}" cy="{Y(p["e_form"]):.1f}" r="{5 if p["on_hull"] else 4}" '
         f'fill="{"var(--accent)" if p["on_hull"] else "none"}" stroke="{"var(--accent)" if p["on_hull"] else "var(--muted)"}" stroke-width="1.5">'
-        f'<title>{html.escape(p["name"])}: {p["e_form"]:+.3f} eV/atom, {p["e_above_hull"]:.3f} above hull</title></circle>'
+        f'<title>{html.escape(p["name"])}: {p["e_form"]:+.3f} eV/atom, {p["e_above_hull"]:.4f} above hull</title></circle>'
         for p in pts
     )
     # Alternate below/above so neighbouring hull labels do not overlap.
@@ -74,7 +74,7 @@ def bars(rows: list[dict]) -> str:
         out.append(
             f'<text x="{left - 8}" y="{y + 14}" text-anchor="end">{html.escape(r["name"])}</text>'
             f'<rect x="{left}" y="{y + 3}" width="{max(w, 1.5):.1f}" height="{bh - 6}" fill="{"var(--accent)" if r["on_hull"] == "True" else "var(--muted)"}"/>'
-            f'<text x="{left + max(w, 1.5) + 6:.1f}" y="{y + 14}">{e:.3f}</text>'
+            f'<text x="{left + max(w, 1.5) + 6:.1f}" y="{y + 14}">{e:.4f}</text>'
         )
     return f"""<figure><figcaption>Energy above hull (eV/atom)</figcaption>
 <svg viewBox="0 0 {W} {H}" role="img" aria-label="Energy above hull per structure">
