@@ -135,7 +135,7 @@ Notes:
 - Two envs per workflow: the `pyproject.toml` one (Python 3.13, horus) and
   this executor env (Python 3.12, science). They do not mix.
 - `UV_TORCH_BACKEND` needs a uv that knows `--torch-backend` (0.11.25 here).
-  An older uv ignores the variable and installs the default CUDA torch.
+  Not tested with an older uv on a target.
 - uv reads config files from the task working dir upward. A config with
   `exclude-newer` (for example `exclude-newer = "2 days"`) blocks
   `atomate2==0.1.8`, which was published on 2026-12-03:
@@ -234,6 +234,8 @@ doc.output.structure, doc.output.energy, doc.output.stress, doc.output.forces
   store or run folder. Equivalent fallback:
   `run_locally(job, create_folders=False, ensure_success=True, log=False)[job.uuid][1].output`.
   Both gave the same Si lattice (a = 3.8577 Å, MACE-MP-0).
+- A job that returns `Response(output=...)` gives a `Response` from
+  `.original`; read its `.output` (for example `shrink_expand_structure`).
 - Never `.original` a job that returns `Response(replace=...)` (the
   `run_*` jobs, listed in section 6). Those are the steps the map replaces.
 - Maker jobs write `final_atoms_object.xyz` and similar files into the cwd.
@@ -297,12 +299,16 @@ so it is a fan-out: do not call it, map over its inner maker instead.
   `initial_relax: {"E0", "V0"}` adds the relaxed point.
 
 ### W-61 elastic (`forcefields/flows/elastic.py:27` `ElasticMaker`, base `common/flows/elastic.py:32`)
-- tight relax: `ForceFieldRelaxMaker(relax_cell=True)`; its `output.stress` is the
+- Both relaxes use `_DEFAULT_RELAX_KWARGS` (`forcefields/flows/elastic.py:19`):
+  `relax_kwargs={"fmax": 1e-5}, fix_symmetry=True` (plus `force_field_name`,
+  which defaults to CHGNet; override it). Keep these: a default
+  `ForceFieldRelaxMaker` (fmax 0.05) gives worse Cij.
+- tight relax: `ForceFieldRelaxMaker(relax_cell=True, ...)`; its `output.stress` is the
   `equilibrium_stress`.
 - make_deformations: `generate_elastic_deformations(structure, order=2, sym_reduce=True, symprec=...)`
   (`common/jobs/elastic.py:38`) -> list of `Deformation`.
 - [map] per deformation: `DeformStructureTransformation(deformation)` then
-  `ForceFieldRelaxMaker(relax_cell=False)` (what `run_elastic_deformations`, R,
+  `ForceFieldRelaxMaker(relax_cell=False, ...)` (what `run_elastic_deformations`, R,
   `common/jobs/elastic.py:105`, does per item).
 - fit: `fit_elastic_tensor(structure, deformation_data, equilibrium_stress, order=2, symprec, stress_sign_factor=1.0)`
   (`common/jobs/elastic.py:209`). Each entry needs keys `stress`,
@@ -325,7 +331,9 @@ so it is a fan-out: do not call it, map over its inner maker instead.
   `static_run_uuid`, `born_run_job_dir`, `born_run_uuid`,
   `optimization_run_job_dir`, `optimization_run_uuid` (None is fine),
   `create_thermal_displacements`, `store_force_constants`. `uuids` must be
-  strings. Returns `PhononBSDOSDoc` with `free_energies`, `entropies`,
+  strings. `store_force_constants` decides whether `phonopy.yaml` holds the
+  force constants (`common/schemas/phonons.py:608`); W-63 and W-64 must pass
+  `True` (the flow default), because they `phonopy.load` that file later. Returns `PhononBSDOSDoc` with `free_energies`, `entropies`,
   `heat_capacities`, `temperatures`. Writes `phonopy.yaml`, band/DOS yaml and PDF
   plots into the cwd.
 - Checked in-process on Si: 4 displacements, postprocess 2.4 s.
@@ -341,7 +349,8 @@ so it is a fan-out: do not call it, map over its inner maker instead.
 ### W-63 Grüneisen (`forcefields/flows/gruneisen.py:14` `GruneisenMaker`, base `common/flows/gruneisen.py:31`)
 - relax: `ForceFieldRelaxMaker(relax_kwargs={"fmax": 1e-5})`.
 - make_volumes: `shrink_expand_structure(structure, perc_vol=0.01)`
-  (`common/jobs/gruneisen.py:33`, returns `{"plus", "minus"}`), then a
+  (`common/jobs/gruneisen.py:33`; `.original(...)` returns a `Response`, the
+  structures are in `.output["plus"]` and `.output["minus"]`), then a
   fixed-volume relax of plus and minus (`relax_cell=False`). Two small relaxes
   can run inline in this task.
 - symmetry check (`run_phonon_jobs`, R, `common/jobs/gruneisen.py:57`): all
