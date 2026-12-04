@@ -62,14 +62,15 @@ artifacts:
       - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
       - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
 
-  - id: fmax
-    name: Relax force threshold (eV/Å)
+  - &fmax
+    id: fmax
+    name: Force threshold (eV/Å)
     kind: number
     path: params/fmax.json
     value: 0.00001
-    min: 0.00001
+    min: 0.000001
     max: 0.1
-    step: 0.00001
+    step: 0.000001
 
   - id: min_length
     name: Minimum supercell length (Å)
@@ -80,13 +81,15 @@ artifacts:
     max: 30
     step: 1
 
-  - id: prefer_90_degrees
+  - &prefer_90_degrees
+    id: prefer_90_degrees
     name: Prefer right-angle supercell
-    kind: boolean
+    kind: choice
     path: params/prefer_90_degrees.json
-    value: false
-    "on": {value: "true", label: Right angles}
-    "off": {value: "false", label: Any angles}
+    value: "false"
+    options:
+      - {value: "false", label: Any angles}
+      - {value: "true", label: Right angles}
 
   - id: displacement
     name: Displacement (Å)
@@ -105,7 +108,7 @@ tasks:
     inputs:
       - {id: structure, name: Input structure, kind: file, path: examples/Si.cif}
       - *force_field
-      - {id: fmax, name: Relax force threshold (eV/Å), kind: number, path: params/fmax.json}
+      - *fmax
     outputs:
       - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
       - {id: unit_static, name: Unit-cell energy, kind: file, path: results/unit_static.json}
@@ -125,7 +128,7 @@ tasks:
     inputs:
       - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
       - {id: min_length, name: Minimum supercell length (Å), kind: number, path: params/min_length.json}
-      - {id: prefer_90_degrees, name: Prefer right-angle supercell, kind: boolean, path: params/prefer_90_degrees.json}
+      - *prefer_90_degrees
       - {id: displacement, name: Displacement (Å), kind: number, path: params/displacement.json}
     outputs:
       - {id: displaced, name: Displaced supercells, kind: folder, path: supercells/}
@@ -194,7 +197,7 @@ tasks:
 
   - kind: horus_task
     id: report
-    name: Report
+    name: Phonons report
     description: Band structure, DOS and F, S, Cv against temperature in one HTML page.
     inputs:
       - {id: phonopy, name: Phonopy files, kind: folder, path: results/phonopy/}
