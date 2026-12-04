@@ -23,27 +23,28 @@ report      P-V fit, energy and temperature traces, RDFs    ──► results/re
 
 - `composition`: a formula such as `Si` or `SiO2`. The default is a 32-atom Si cell.
 - `results/quenched.cif`: the amorphous cell (also as pymatgen JSON in `quenched.json`).
+- `examples/a-Si32_MACE-MP-0.cif`: the amorphous cell from a run with the defaults.
 - `results/pv_fit.json`: V0, B0, B′, the grid range and whether V0 was bracketed.
 - `results/production.xyz`: every 10th production frame (extended XYZ).
 - `results/summary.csv`: V0 per atom, density at V0, B0, amorphous density and energy per atom.
 - `results/report.html`: the P-V fit, the production energy and temperature, and liquid and amorphous g(r).
 
-Each volume's pressure is the mean over the second half of its MD. MACE models run MD in float32 and the quench in float64.
+Differences from atomate2: each volume's pressure is the mean over the second half of its MD (atomate2 takes the final frame), and MACE models run MD in float32 (the quench relaxes and static stay in float64).
 
 ## Parameters
 
-| id | Default | Meaning |
-|---|---|---|
-| `composition` | `Si` | Formula of the cell |
-| `target_atoms` | 32 | Atoms in the cell, rounded up to whole formula units |
-| `vol_per_atom` | 20 | Starting volume per atom (Å³) |
-| `force_field` | `MACE-MP-0` | MACE-MP-0, MACE-MPA-0, MACE-MP-0b3, CHGNet, MatPES-PBE or MatPES-r2SCAN |
-| `temperature_K` | 3000 | Temperature of the volume MDs and the production run (K) |
-| `initial_strain` | 0.1 | Volume grid: five linear strains from -x to +x |
-| `n_steps_convergence` | 300 | Steps per volume MD (2 fs, 0.5 fs with H) |
-| `n_steps_production` | 1000 | Production MD steps |
-| `quench_mode` | `fast` | `fast`: relax, relax, static. `slow`: NVT holds at 3000, 2500, 2000, 1500 and 1000 K |
-| `quench_n_steps` | 1000 | Steps per slow-quench hold |
+| id | Default | atomate2 | Meaning |
+|---|---|---|---|
+| `composition` | `Si` | | Formula of the cell |
+| `target_atoms` | 32 | 100 | Atoms in the cell, rounded up to whole formula units |
+| `vol_per_atom` | 20 | MP lookup | Starting volume per atom (Å³) |
+| `force_field` | `MACE-MP-0` | | MACE-MP-0, MACE-MPA-0, MACE-MP-0b3, CHGNet, MatPES-PBE or MatPES-r2SCAN |
+| `temperature_K` | 3000 | | Temperature of the volume MDs and the production run (K) |
+| `initial_strain` | 0.1 | 0.2 | Volume grid: five linear strains from -x to +x |
+| `n_steps_convergence` | 300 | 5000 | Steps per volume MD (2 fs, 0.5 fs with H) |
+| `n_steps_production` | 1000 | 1000 | Production MD steps |
+| `quench_mode` | `fast` | | `fast`: relax, relax, static. `slow`: NVT holds at 3000, 2500, 2000, 1500 and 1000 K |
+| `quench_n_steps` | 1000 | 1000 | Steps per slow-quench hold |
 
 CHGNet loads the legacy `chgnet` package weights (CHGNet 0.3.0, MPtrj), not MatPES CHGNet.
 

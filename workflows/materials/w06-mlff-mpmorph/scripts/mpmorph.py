@@ -213,7 +213,10 @@ def production(a: argparse.Namespace) -> None:
     doc, traj, rows, p = run_md(s, a.ff, a.temperature, a.steps)
     doc.output.structure.to(filename=str(a.out_structure))
     frames = [traj.get_structure(i) for i in range(0, len(traj), TRAJ_EVERY)]
-    write(str(a.out_traj), [AseAtomsAdaptor.get_atoms(f) for f in frames], format="extxyz")
+    atoms = [AseAtomsAdaptor.get_atoms(f) for f in frames]
+    for at in atoms:
+        at.info = {}  # frame properties come through as lists, which extxyz rejects
+    write(str(a.out_traj), atoms, format="extxyz")
     write_csv(a.out_thermo, rows)
     write_csv(a.out_rdf, rdf(frames[len(frames) // 2:]))
     out = summary_md(s, rows, p)
