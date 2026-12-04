@@ -11,6 +11,7 @@ Each step calls the atomate2 job through `.original` (no jobflow store).
 import argparse
 import csv
 import json
+import shutil
 import sys
 import tempfile
 import warnings
@@ -34,8 +35,9 @@ def _maker(ff: str, fmax: float, relax_cell: bool):
 def _relax(ff: str, fmax: float, relax_cell: bool, s: Structure):
     m = _maker(ff, fmax, relax_cell)
     doc = m.make.original(m, s)
+    # ForceFieldRelaxMaker returns normally when it runs out of steps; stop instead.
     if not doc.is_force_converged:
-        print(f"warning: relax did not reach fmax={fmax} in {m.steps} steps")
+        raise SystemExit(f"relax did not reach fmax={fmax} in {m.steps} steps")
     return doc
 
 
@@ -58,7 +60,9 @@ def deform(a: argparse.Namespace) -> None:
     defs = generate_elastic_deformations.original(
         s, order=2, symprec=a.symprec, sym_reduce=True,
         strain_magnitudes=np.linspace(-a.max_strain, a.max_strain, int(a.n_strains)))
-    a.out.mkdir(parents=True, exist_ok=True)
+    # The map takes every file here as an item: drop files left by an earlier run.
+    shutil.rmtree(a.out, ignore_errors=True)
+    a.out.mkdir(parents=True)
     for i, d in enumerate(defs):
         ds = DeformStructureTransformation(deformation=d).apply_transformation(s)
         # Slot names come from the file name up to its first dot: no dots here.
@@ -137,6 +141,8 @@ def selftest() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         si.to(filename=str(d / "s.json"))
+        (d / "deformed").mkdir()
+        (d / "deformed" / "d99.json").write_text("{}")  # left by an earlier run
         deform(argparse.Namespace(structure=d / "s.json", max_strain=0.01, n_strains=5, symprec=0.1,
                                   out=d / "deformed"))
         items = sorted((d / "deformed").glob("*.json"))
