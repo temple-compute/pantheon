@@ -93,7 +93,7 @@ def build(a: argparse.Namespace) -> dict:
         "production_T_mean_K": sum(col(half, "temperature_K")) / len(half),
         "production_P_mean_kbar": sum(col(half, "pressure_kbar")) / len(half),
         "quench": q["mode"], "amorphous_density_g_cm3": q["density_g_cm3"],
-        "amorphous_E_per_atom_eV": q["energy_per_atom_eV"],
+        "amorphous_E_per_atom_eV": q["energy_per_atom_eV"], "amorphous_E_temperature_K": q.get("final_temperature_K"),
     }
     t = col(thermo, "time_ps")
     plots = [
