@@ -20,19 +20,19 @@ report      hull plot, energy above hull, table                           ──
 ## Inputs / Outputs
 
 - `structures`: a folder of structures, one per file (CIF, POSCAR or pymatgen JSON). The example holds 10 Al-Ni cells: B2, L1₀, B1 and B3 AlNi, L1₂ and D0₃ AlNi₃ and Al₃Ni, C1 Al₂Ni and D5₁₃ Al₃Ni₂.
-- `references`: one ground-state cell per element (example: fcc Al and fcc Ni). The run stops if an element has no reference.
+- `references`: one ground-state cell per element (example: fcc Al and fcc Ni). The run stops if an element has no reference or a reference relax does not converge.
 - `relaxed/<name>/`: the relaxed structure as CIF and its energies.
-- `results/screen.csv`: per structure the space group before and after the relax, volume change, relax steps, E/atom, formation energy, energy above hull and whether it is on the hull.
+- `results/screen.csv`: per structure the space group before and after the relax, volume change, relax steps, E/atom, formation energy, energy above hull and whether it is on the hull. A structure whose relax did not converge keeps its row with `converged` False, is left out of the hull and has no formation energy.
 - `results/report.html`: the hull plot (binary systems), energy above hull per structure and the table.
 
 ## Parameters
 
 | id | Default | Meaning |
 |---|---|---|
-| `structures` | `examples/structures/` | Structures to screen |
+| `structures` | `examples/structures/` | Folder of CIF, POSCAR or pymatgen JSON files |
 | `references` | `examples/references/` | Elemental reference structures |
 | `force_field` | `MACE-MP-0` | MACE-MP-0, MACE-MPA-0, MACE-MP-0b3, CHGNet, MatPES-PBE or MatPES-r2SCAN |
-| `fmax` | 0.1 | Relax force threshold (eV/Å), FIRE with cell relaxation |
+| `fmax` | 0.1 | Force threshold (eV/Å), FIRE with cell relaxation |
 | `steps` | 500 | Maximum relax steps |
 
 ## References
