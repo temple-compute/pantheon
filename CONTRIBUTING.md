@@ -49,7 +49,7 @@ Add your workflow to the structure table under its domain, using the next free g
 
 ### 5. Add the cover
 
-Add `assets/cover.png` (4:1, 1600x400) and the square `assets/logo.png` (512x512, uploaded as the icon). Covers are a charcoal `#0f1419` text panel with a photo of the workflow's subject on the right: add an entry to `.github/scripts/covers.json` (cover text, a free-licence Unsplash photo id not used by another workflow, and `logo`: `own` for a real tool logo, `nf-core` for nf-core ports), then run `.github/scripts/make_covers.py workflows/<domain>/<wXX-name>` and `render_assets.py` (see the script headers; the render needs the Inter font). Neither is embedded in the README. Cover text is the W-number badge, title and tool names only. The app crops covers to 4:1.
+Add `assets/cover.png` (4:1, 1600x400) and the square `assets/logo.png` (512x512, uploaded as the icon). Covers are a charcoal `#0f1419` text panel with a photo of the workflow's subject on the right: add an entry to `.github/scripts/covers.json` (cover text, a free-licence Unsplash photo id not used by another workflow, and `logo`: `own` for a real tool logo, `nf-core` for nf-core ports; without `own` the script also writes `logo.svg`, a crop of the cover photo or the nf-core mark), then run `.github/scripts/make_covers.py workflows/<domain>/<wXX-name>` and `render_assets.py` (see the script headers; the render needs the Inter font). Neither is embedded in the README. Cover text is the W-number badge, title and tool names only. The app crops covers to 4:1.
 
 ### 6. Open a PR
 
