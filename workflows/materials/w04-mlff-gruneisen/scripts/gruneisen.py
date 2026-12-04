@@ -43,6 +43,20 @@ FIXED = {
 }
 
 
+def read_structure(path: Path) -> Structure:
+    """Entry read: a hosted upload keeps the declared name (Si.cif) whatever its content."""
+    try:
+        return Structure.from_file(path)
+    except Exception:
+        text = Path(path).read_text()
+        for fmt in ("json", "poscar", "cif"):
+            try:
+                return Structure.from_str(text, fmt=fmt)
+            except Exception:
+                pass
+    raise SystemExit(f"{path}: not a CIF, POSCAR or pymatgen JSON structure")
+
+
 def converged(doc, maker):
     """ForceFieldRelaxMaker returns normally when it runs out of steps; stop instead."""
     if not doc.is_force_converged:
@@ -54,7 +68,7 @@ def relax(a: argparse.Namespace) -> None:
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
     rm = ForceFieldRelaxMaker(force_field_name=a.ff, relax_kwargs={"fmax": a.fmax})
-    doc = converged(rm.make.original(rm, Structure.from_file(a.structure)), rm)
+    doc = converged(rm.make.original(rm, read_structure(a.structure)), rm)
     s = doc.output.structure
     s.properties["energy_eV"] = float(doc.output.energy)
     a.out.parent.mkdir(parents=True, exist_ok=True)
@@ -288,6 +302,18 @@ def emt_fixture(d: Path) -> argparse.Namespace:
 
 def selftest() -> None:
     """The full chain after the force field on Cu/EMT, plus the two guards."""
+    cu = Structure([[3.6, 0, 0], [0, 3.6, 0], [0, 0, 3.6]], ["Cu"], [[0, 0, 0]])
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "Si.cif"
+        for text in (cu.to(fmt="poscar"), cu.to_json()):
+            f.write_text(text)
+            assert read_structure(f) == cu, text[:40]
+        f.write_text("not a structure")
+        try:
+            read_structure(f)
+            raise AssertionError("garbage read as a structure")
+        except SystemExit:
+            pass
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         gruneisen(emt_fixture(d))

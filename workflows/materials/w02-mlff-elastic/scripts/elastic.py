@@ -24,6 +24,20 @@ from pymatgen.core import Lattice, Structure
 warnings.filterwarnings("ignore", category=UserWarning)
 
 
+def read_structure(path: Path) -> Structure:
+    """Entry read: a hosted upload keeps the declared name (Si.cif) whatever its content."""
+    try:
+        return Structure.from_file(path)
+    except Exception:
+        text = Path(path).read_text()
+        for fmt in ("json", "poscar", "cif"):
+            try:
+                return Structure.from_str(text, fmt=fmt)
+            except Exception:
+                pass
+    raise SystemExit(f"{path}: not a CIF, POSCAR or pymatgen JSON structure")
+
+
 def _maker(ff: str, fmax: float, relax_cell: bool):
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
@@ -45,7 +59,7 @@ def _relax(ff: str, fmax: float, relax_cell: bool, s: Structure):
 
 
 def relax(a: argparse.Namespace) -> None:
-    doc = _relax(a.ff, a.fmax, True, Structure.from_file(a.structure))
+    doc = _relax(a.ff, a.fmax, True, read_structure(a.structure))
     s = doc.output.structure
     a.out.parent.mkdir(parents=True, exist_ok=True)
     s.to(filename=str(a.out))
@@ -135,6 +149,18 @@ def _voigt(m) -> list[float]:
 
 def selftest() -> None:
     """Deform Si, fake stresses from a known cubic C, fit it back. No force field."""
+    cu = Structure([[3.6, 0, 0], [0, 3.6, 0], [0, 0, 3.6]], ["Cu"], [[0, 0, 0]])
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "Si.cif"
+        for text in (cu.to(fmt="poscar"), cu.to_json()):
+            f.write_text(text)
+            assert read_structure(f) == cu, text[:40]
+        f.write_text("not a structure")
+        try:
+            read_structure(f)
+            raise AssertionError("garbage read as a structure")
+        except SystemExit:
+            pass
     from pymatgen.analysis.elasticity import Deformation, ElasticTensor
 
     c_true = ElasticTensor.from_voigt([[166, 64, 64, 0, 0, 0], [64, 166, 64, 0, 0, 0], [64, 64, 166, 0, 0, 0],

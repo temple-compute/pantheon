@@ -32,6 +32,20 @@ warnings.filterwarnings("ignore", category=UserWarning)
 MODELS = ("murnaghan", "birch", "birch_murnaghan", "pourier_tarantola", "vinet")
 
 
+def read_structure(path: Path) -> Structure:
+    """Entry read: a hosted upload keeps the declared name (Si.cif) whatever its content."""
+    try:
+        return Structure.from_file(path)
+    except Exception:
+        text = Path(path).read_text()
+        for fmt in ("json", "poscar", "cif"):
+            try:
+                return Structure.from_str(text, fmt=fmt)
+            except Exception:
+                pass
+    raise SystemExit(f"{path}: not a CIF, POSCAR or pymatgen JSON structure")
+
+
 def converged(doc, maker):
     """ForceFieldRelaxMaker returns normally when it runs out of steps; stop instead."""
     if not doc.is_force_converged:
@@ -44,7 +58,7 @@ def relax(a: argparse.Namespace) -> None:
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
     maker = ForceFieldRelaxMaker(force_field_name=a.ff)
-    doc = converged(maker.make.original(maker, Structure.from_file(a.structure)), maker)
+    doc = converged(maker.make.original(maker, read_structure(a.structure)), maker)
     s = doc.output.structure
     a.out.parent.mkdir(parents=True, exist_ok=True)
     s.to(filename=str(a.out))
@@ -161,6 +175,18 @@ def check_fit(bm: dict, vols: list[float]) -> None:
 
 def selftest() -> None:
     """Volumes and fit on a synthetic Birch-Murnaghan curve; no force field needed."""
+    cu = Structure([[3.6, 0, 0], [0, 3.6, 0], [0, 0, 3.6]], ["Cu"], [[0, 0, 0]])
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "Si.cif"
+        for text in (cu.to(fmt="poscar"), cu.to_json()):
+            f.write_text(text)
+            assert read_structure(f) == cu, text[:40]
+        f.write_text("not a structure")
+        try:
+            read_structure(f)
+            raise AssertionError("garbage read as a structure")
+        except SystemExit:
+            pass
     odd = strains(0.05, 5)
     assert np.all(np.abs(odd) > 1e-3), odd  # exact 0 nudged off the relaxed point
     assert np.allclose(strains(0.05, 6), np.linspace(-0.05, 0.05, 6))
