@@ -6,7 +6,7 @@ Energy-volume curve, equilibrium volume and bulk modulus of a crystal from a mac
 
 ## Overview
 
-A native port of atomate2's `ForceFieldEosMaker` (atomate2 0.1.8). The input cell is relaxed, strained isotropically to a set of volumes, and relaxed at each fixed volume in parallel. atomate2's `PostProcessEosEnergy` fits the energy-volume points to five EOS models (pymatgen). MACE-MP-0 is the default force field and runs on CPU. The workflow has 5 tasks.
+A native port of atomate2's `ForceFieldEosMaker` (atomate2 0.1.8). The input cell is relaxed, strained isotropically to a set of volumes, and relaxed at each fixed volume in parallel. atomate2's `PostProcessEosEnergy` fits the relaxed cell and the strained volumes (7 points by default) to five EOS models (pymatgen). The initial relax uses atomate2's default force threshold (0.1 eV/Å), and any relax that does not converge stops the run. MACE-MP-0 is the default force field and runs on CPU. The workflow has 5 tasks.
 
 ## Pipeline
 
@@ -30,11 +30,10 @@ report      E-V curve, residuals, model table       ──► results/report.htm
 
 | id | Default | Meaning |
 |---|---|---|
-| `structure` | `examples/Si.cif` | Input structure |
+| `structure` | `examples/Si.cif` | CIF, POSCAR or pymatgen JSON |
 | `force_field` | `MACE-MP-0` | MACE-MP-0, MACE-MPA-0, MACE-MP-0b3, CHGNet, MatPES-PBE or MatPES-r2SCAN |
-| `strain_min` | -0.05 | Smallest linear strain |
-| `strain_max` | 0.05 | Largest linear strain |
-| `number_of_frames` | 6 | Number of strained volumes (at least 4) |
+| `max_strain` | 0.05 | Linear strains from -0.05 to 0.05 |
+| `number_of_frames` | 6 | Strained cells besides the relaxed one (at least 4) |
 
 CHGNet loads the legacy `chgnet` package weights (CHGNet 0.3.0, MPtrj), not MatPES CHGNet.
 

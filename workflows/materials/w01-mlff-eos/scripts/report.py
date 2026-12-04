@@ -100,7 +100,7 @@ figure {{ margin:1.5rem 0; }} figcaption {{ font-weight:500; }} .big {{ font-siz
 </style></head><body>
 <h1>Equation of state: {html.escape(str(info["formula"]))}</h1>
 <p><span class="big">B0 = {info["B0_GPa"]:.1f} GPa</span>, B′ = {info["B1"]:.2f}, V0 = {info["V0_A3"]:.3f} Å³
-({info["V0_per_atom_A3"]:.3f} Å³/atom). Birch-Murnaghan fit of {info["n_points"]} fixed-volume relaxes,
+({info["V0_per_atom_A3"]:.3f} Å³/atom). Birch-Murnaghan fit of {info["n_points"]} points (the relaxed cell and the fixed-volume relaxes),
 {info["nsites"]} atoms, {html.escape(str(info["force_field"]))}.</p>
 {ev_plot(pts, crv, (float(info["relaxed_V0_A3"]), float(info["relaxed_E0_eV"])))}
 {residual_plot(pts)}
