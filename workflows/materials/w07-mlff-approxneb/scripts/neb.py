@@ -34,6 +34,20 @@ from pymatgen.core import Element, Lattice, Structure
 warnings.filterwarnings("ignore", category=UserWarning)
 
 
+def read_structure(path: Path) -> Structure:
+    """Entry read: a hosted upload keeps the declared name (Si.cif) whatever its content."""
+    try:
+        return Structure.from_file(path)
+    except Exception:
+        text = Path(path).read_text()
+        for fmt in ("json", "poscar", "cif"):
+            try:
+                return Structure.from_str(text, fmt=fmt)
+            except Exception:
+                pass
+    raise SystemExit(f"{path}: not a CIF, POSCAR or pymatgen JSON structure")
+
+
 def _relax(structure: Structure, ff: str, relax_cell: bool):
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
@@ -48,7 +62,7 @@ def _calc(doc) -> dict:
 
 def host(a: argparse.Namespace) -> None:
     """Host relax (CommonApproxNebMaker.host_relax_maker), cell included."""
-    doc = _relax(Structure.from_file(a.structure), a.ff, relax_cell=True)
+    doc = _relax(read_structure(a.structure), a.ff, relax_cell=True)
     s = doc.output.structure
     a.out.parent.mkdir(parents=True, exist_ok=True)
     s.to(filename=str(a.out))
@@ -280,6 +294,18 @@ def _si_host() -> Structure:
 
 def selftest() -> None:
     """Insertion, both image paths, selective dynamics and the barrier fit; no force field."""
+    cu = Structure([[3.6, 0, 0], [0, 3.6, 0], [0, 0, 3.6]], ["Cu"], [[0, 0, 0]])
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "Si.cif"
+        for text in (cu.to(fmt="poscar"), cu.to_json()):
+            f.write_text(text)
+            assert read_structure(f) == cu, text[:40]
+        f.write_text("not a structure")
+        try:
+            read_structure(f)
+            raise AssertionError("garbage read as a structure")
+        except SystemExit:
+            pass
     from ase.constraints import FixAtoms
     from pymatgen.io.ase import AseAtomsAdaptor
     from pymatgen.io.vasp import Poscar

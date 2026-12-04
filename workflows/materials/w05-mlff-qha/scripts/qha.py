@@ -47,6 +47,20 @@ FIXED = {
 }
 
 
+def read_structure(path: Path) -> Structure:
+    """Entry read: a hosted upload keeps the declared name (Si.cif) whatever its content."""
+    try:
+        return Structure.from_file(path)
+    except Exception:
+        text = Path(path).read_text()
+        for fmt in ("json", "poscar", "cif"):
+            try:
+                return Structure.from_str(text, fmt=fmt)
+            except Exception:
+                pass
+    raise SystemExit(f"{path}: not a CIF, POSCAR or pymatgen JSON structure")
+
+
 def as_bool(v: str) -> bool:
     return v.strip().lower() == "true"
 
@@ -62,7 +76,7 @@ def relax(a: argparse.Namespace) -> None:
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
     maker = ForceFieldRelaxMaker(force_field_name=a.ff, **RELAX)
-    doc = converged(maker.make.original(maker, Structure.from_file(a.structure)), maker)
+    doc = converged(maker.make.original(maker, read_structure(a.structure)), maker)
     s = doc.output.structure
     a.out.parent.mkdir(parents=True, exist_ok=True)
     s.to(filename=str(a.out))
@@ -311,6 +325,18 @@ def emt_fixture(d: Path) -> argparse.Namespace:
 
 def selftest() -> None:
     """Volumes -> displacements -> phonons -> QHA on Cu/EMT; no force field needed."""
+    cu = Structure([[3.6, 0, 0], [0, 3.6, 0], [0, 0, 3.6]], ["Cu"], [[0, 0, 0]])
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "Si.cif"
+        for text in (cu.to(fmt="poscar"), cu.to_json()):
+            f.write_text(text)
+            assert read_structure(f) == cu, text[:40]
+        f.write_text("not a structure")
+        try:
+            read_structure(f)
+            raise AssertionError("garbage read as a structure")
+        except SystemExit:
+            pass
     eps = strains(0.05, 5)
     assert len(eps) == 5 and not np.any(np.abs(eps) < 1e-15) and abs(eps[0] + 0.05) < 1e-12, eps
     with tempfile.TemporaryDirectory() as tmp:
