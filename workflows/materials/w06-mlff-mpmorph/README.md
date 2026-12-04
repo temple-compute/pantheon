@@ -23,7 +23,6 @@ report      P-V fit, energy and temperature traces, RDFs    ──► results/re
 
 - `composition`: a formula such as `Si` or `SiO2`. The default is a 32-atom Si cell.
 - `results/quenched.cif`: the amorphous cell (also as pymatgen JSON in `quenched.json`).
-- `examples/a-Si32_MACE-MP-0.cif`: the amorphous cell from a run with the defaults.
 - `results/pv_fit.json`: V0, B0, B′, the grid range and whether V0 was bracketed.
 - `results/production.xyz`: every 10th production frame (extended XYZ).
 - `results/summary.csv`: V0 per atom, density at V0, B0, amorphous density and energy per atom.
