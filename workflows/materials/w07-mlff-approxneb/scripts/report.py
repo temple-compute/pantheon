@@ -62,14 +62,20 @@ def build(summary: Path, barriers: Path, profiles: Path, curve: Path, out: Path)
     plots = "".join(
         profile_plot(r["hop"], [p for p in pts if p["hop"] == r["hop"]], [c for c in crv if c["hop"] == r["hop"]], y0, y1)
         for r in rows if any(p["hop"] == r["hop"] for p in pts))
-    cols = ("hop", "hop_distance_A", "method", "images_ok", "forward_barrier_eV", "reverse_barrier_eV", "state", "failure")
+    cols = ("hop", "hop_distance_A", "method", "images_ok", "images_unconverged", "forward_barrier_eV",
+            "reverse_barrier_eV", "state", "failure")
     head = "".join(f"<th>{h}</th>" for h in (
-        "Hop", "Distance (Å)", "Path", "Images", "Forward (eV)", "Reverse (eV)", "State", "Failure"))
+        "Hop", "Distance (Å)", "Path", "Images", "Not converged", "Forward (eV)", "Reverse (eV)", "State", "Failure"))
     body = "".join(
-        "<tr>" + "".join(f"<td>{html.escape(r[k] if k != 'images_ok' else r[k] + '/' + r['images'])}</td>" for k in cols) + "</tr>"
+        "<tr>" + "".join(f"<td>{html.escape(r.get(k, '') if k != 'images_ok' else r[k] + '/' + r['images'])}</td>"
+                         for k in cols) + "</tr>"
         for r in rows)
     best = info.get("min_forward_barrier_eV")
-    lead = f'<span class="big">E<sub>a</sub> = {best:.3f} eV</span>' if best is not None else "No hop completed."
+    if best is not None:
+        lead = (f'<span class="big">E<sub>a</sub> = {best:.3f} eV</span> Lowest forward barrier of '
+                f'{info["hops_ok"]} of {info["n_hops"]} hops,')
+    else:
+        lead = f'0 of {info["n_hops"]} hops completed,'
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ApproxNEB ion migration</title>
@@ -83,7 +89,7 @@ figure {{ margin:1.5rem 0; }} figcaption {{ font-weight:500; }} .big {{ font-siz
 .wrap {{ overflow-x:auto; }}
 </style></head><body>
 <h1>{html.escape(str(info["working_ion"]))} migration in {html.escape(str(info["host_formula"]))}</h1>
-<p>{lead} Lowest forward barrier of {info["hops_ok"]} of {info["n_hops"]} hops,
+<p>{lead}
 {info["nsites"]}-atom host, {html.escape(str(info["force_field"]))}.</p>
 {plots}
 <h2>Barriers</h2>
@@ -114,6 +120,12 @@ def _selftest() -> None:
         assert "E<sub>a</sub> = 0.502 eV" in page and "1 of 2 hops" in page, page
         assert page.count("<circle") == 3 and page.count("<polyline") == 1, page
         assert "3/3" in page and "below threshold" in page, page
+        (d / "s.json").write_text(json.dumps({
+            "working_ion": "Li", "force_field": "MACE-MP-0", "host_formula": "Si", "nsites": 8,
+            "n_hops": 2, "hops_ok": 0, "min_forward_barrier_eV": None}))
+        build(d / "s.json", d / "b.csv", d / "p.csv", d / "c.csv", d / "r.html")
+        page = (d / "r.html").read_text()
+        assert "0 of 2 hops completed" in page and "Lowest" not in page, page
     print("report.py selftest: OK")
 
 
