@@ -21,6 +21,7 @@ import argparse
 import csv
 import json
 import math
+import shutil
 import sys
 import tempfile
 import warnings
@@ -51,7 +52,7 @@ def host(a: argparse.Namespace) -> None:
     s = doc.output.structure
     a.out.parent.mkdir(parents=True, exist_ok=True)
     s.to(filename=str(a.out))
-    print(f"host {s.formula} V={s.volume:.4f} A3 E={doc.output.energy:.6f} eV")
+    print(f"host {s.formula} V={s.volume:.4f} A3 E={doc.output.energy:.6f} eV converged={doc.is_force_converged}")
 
 
 def _read_sites(path: Path) -> tuple[dict, list[str]]:
@@ -83,8 +84,9 @@ def endpoints(a: argparse.Namespace) -> None:
     sites, hops = _read_sites(a.sites)
     calcs = {}
     for idx, s in insert(Structure.from_file(a.host), a.ion, sites, hops).items():
-        calcs[idx] = _calc(_relax(s, a.ff, relax_cell=False))
-        print(f"endpoint {idx} E={calcs[idx]['energy']:.6f} eV")
+        doc = _relax(s, a.ff, relax_cell=False)
+        calcs[idx] = {**_calc(doc), "converged": doc.is_force_converged}
+        print(f"endpoint {idx} E={calcs[idx]['energy']:.6f} eV converged={doc.is_force_converged}")
     a.out.parent.mkdir(parents=True, exist_ok=True)
     dumpfn(calcs, a.out)
 
@@ -126,6 +128,15 @@ def make_images(ep0: Structure, ep1: Structure, ion: str, n: int, sd: str, chgca
     return images
 
 
+def check_chgcar(chg: Structure, host_s: Structure) -> None:
+    """The pathfinder needs the charge density of the same cell as the endpoints."""
+    if chg.composition != host_s.composition:
+        raise SystemExit(f"CHGCAR cell is {chg.composition.formula}, the relaxed host is {host_s.composition.formula}")
+    if not np.allclose(chg.lattice.abc, host_s.lattice.abc, rtol=0.05):
+        raise SystemExit(f"CHGCAR lattice {np.round(chg.lattice.abc, 3).tolist()} A differs from the relaxed host "
+                         f"{np.round(host_s.lattice.abc, 3).tolist()} A by more than 5 %")
+
+
 def images(a: argparse.Namespace) -> None:
     from atomate2.common.jobs.approx_neb import get_hop_distance_from_endpoints
     from emmet.core.neb import HopFailureReason
@@ -137,8 +148,13 @@ def images(a: argparse.Namespace) -> None:
         from pymatgen.io.vasp.outputs import Chgcar
 
         chgcar = Chgcar.from_file(str(a.chgcar))
+        host_s = next(iter(calcs.values()))["structure"].copy()
+        host_s.remove_sites([0])  # the inserted ion
+        check_chgcar(chgcar.structure, host_s)
     dmin = min_hop_distance(a.ion)
-    a.out.mkdir(parents=True, exist_ok=True)
+    # The map takes every file here as an item: drop files left by an earlier run.
+    shutil.rmtree(a.out, ignore_errors=True)
+    a.out.mkdir(parents=True)
     meta = {}
     for h in hops:
         ini, fin = h.split("+")
@@ -173,7 +189,8 @@ def image(a: argparse.Namespace) -> None:
         # The ion must stay where the path puts it, else the barrier collapses.
         assert moved < 1e-5, f"working ion moved {moved} A despite selective dynamics"
     a.out.mkdir(parents=True, exist_ok=True)
-    dumpfn({"hop": d["hop"], "image": d["image"], **_calc(doc)}, a.out / "relax.json")
+    dumpfn({"hop": d["hop"], "image": d["image"], **_calc(doc), "converged": doc.is_force_converged},
+           a.out / "relax.json")
     print(f"hop {d['hop']} image {d['image']} E={doc.output.energy:.6f} eV ion moved {moved:.2e} A")
 
 
@@ -211,13 +228,19 @@ def barrier(a: argparse.Namespace) -> None:
         fwd = _finite(res.forward_barrier)
         rev = _finite(res.reverse_barrier)
         n_ok = sum(im["structure"] is not None for im in imgs)
+        state = res.state.value if res.state else ""
+        failure = [r.value for r in res.failure_reasons or []]
+        if n_ok < m["n_images"] and not m["skip_reasons"]:
+            # A dropped image may be the saddle, so the spline can miss the barrier.
+            state = "failed"
+            failure.append(f"{m['n_images'] - n_ok} of {m['n_images']} images failed")
         rows.append({"hop": h, "hop_distance_A": round(m["hop_distance"], 4), "method": m["method"],
                      "images_ok": n_ok, "images": m["n_images"],
+                     "images_unconverged": sum(im.get("converged") is False for im in imgs),
                      "forward_barrier_eV": "" if fwd is None else round(fwd, 4),
                      "reverse_barrier_eV": "" if rev is None else round(rev, 4),
                      "energy_range_eV": "" if res.barrier_energy_range is None else round(res.barrier_energy_range, 4),
-                     "state": res.state.value if res.state else "",
-                     "failure": ";".join(r.value for r in res.failure_reasons or [])})
+                     "state": state, "failure": ";".join(failure)})
         if res.energies:
             e0 = res.energies[0]
             x = np.array(res.image_indices, float) / (m["n_images"] + 1)
@@ -290,6 +313,13 @@ def selftest() -> None:
     chg = Chgcar(Poscar(_si_host()), {"total": grid * _si_host().volume})
     pf = make_images(eps["0"], eps["1"], "Li", 3, "none", chg)
     assert len(pf) == 3 and "selective_dynamics" not in pf[0].site_properties
+    check_chgcar(chg.structure, _si_host())
+    for wrong in (_si_host().get_primitive_structure(), _si_host() * (1, 1, 2)):
+        try:
+            check_chgcar(chg.structure, wrong)
+            raise AssertionError("mismatched CHGCAR accepted")
+        except SystemExit:
+            pass
 
     # Barrier on a synthetic profile with a 0.5 eV peak at the middle image.
     n = 5
@@ -299,28 +329,33 @@ def selftest() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         dumpfn({"0": ep[0], "1": ep[1]}, d / "ep.json")
-        dumpfn({"0+1": {"hop_distance": 2.35, "n_images": n, "method": "linear", "skip_reasons": []},
+        dumpfn({"0+0": {"hop_distance": 2.35, "n_images": n, "method": "linear", "skip_reasons": []},
+                "0+1": {"hop_distance": 2.35, "n_images": n, "method": "linear", "skip_reasons": []},
                 "1+1": {"hop_distance": 2.35, "n_images": n, "method": "linear", "skip_reasons": []},
                 "1+0": {"hop_distance": 1.0, "n_images": n, "method": "linear", "skip_reasons": ["Linear distance traversed by working ion is below threshold."]}},
                d / "hops.json")
-        for k, im in enumerate(ims, start=1):
-            if k == 4:
-                continue  # a dropped map slot
-            (d / "r" / f"i{k}").mkdir(parents=True)
-            dumpfn({"hop": "0+1", "image": k, "energy": e[k], "structure": im, "initial_structure": im},
-                   d / "r" / f"i{k}" / "relax.json")
+        for hop in ("0+0", "0+1"):
+            for k, im in enumerate(ims, start=1):
+                if hop == "0+1" and k == 4:
+                    continue  # a dropped map slot
+                (d / "r" / f"{hop}{k}").mkdir(parents=True)
+                dumpfn({"hop": hop, "image": k, "energy": e[k], "structure": im, "initial_structure": im,
+                        "converged": k != 2}, d / "r" / f"{hop}{k}" / "relax.json")
         ns = argparse.Namespace(endpoints=d / "ep.json", hops=d / "hops.json", relaxes=d / "r", ion="Li",
                                 ff="none", min_images=3, out_barriers=d / "b.csv", out_profiles=d / "p.csv",
                                 out_curve=d / "c.csv", out_json=d / "neb.json")
         barrier(ns)
         rows = {r["hop"]: r for r in csv.DictReader((d / "b.csv").open())}
-        assert abs(float(rows["0+1"]["forward_barrier_eV"]) - 0.5) < 0.01, rows
-        assert rows["0+1"]["images_ok"] == "4" and rows["0+1"]["state"] == "successful", rows
+        assert abs(float(rows["0+0"]["forward_barrier_eV"]) - 0.5) < 0.01 and rows["0+0"]["state"] == "successful", rows
+        assert rows["0+0"]["images_unconverged"] == "1", rows
+        # One dropped image fails the hop, so its barrier cannot set the headline.
+        assert rows["0+1"]["images_ok"] == "4" and rows["0+1"]["state"] == "failed", rows
+        assert rows["0+1"]["failure"] == "1 of 5 images failed" and rows["0+1"]["forward_barrier_eV"] != "", rows
         assert rows["1+1"]["state"] == "failed" and rows["1+1"]["forward_barrier_eV"] != "", rows
         assert loadfn(d / "neb.json")["hops_ok"] == 1
         assert rows["1+0"]["forward_barrier_eV"] == "" and rows["1+0"]["failure"].startswith("Linear distance"), rows
         json.loads((d / "neb.json").read_text())  # strict JSON: no -Infinity
-        assert len(list(csv.DictReader((d / "c.csv").open()))) == 102  # two hops with energies
+        assert len(list(csv.DictReader((d / "c.csv").open()))) == 153  # three hops with energies
         assert loadfn(d / "neb.json")["host_formula"] == "Si"
     print("neb.py selftest: OK")
 

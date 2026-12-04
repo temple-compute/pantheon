@@ -41,6 +41,9 @@ _env_gpu: &env_gpu
   environment_dir: "../../.horus_uv_env_w66_gpu"
   env:
     UV_TORCH_BACKEND: auto
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
 
 _small: &small
   cpus: 1
@@ -62,7 +65,7 @@ artifacts:
 
   - id: host_chgcar
     name: Host CHGCAR
-    description: Optional VASP charge density of the host for the pathfinder. Empty file = linear interpolation.
+    description: Optional VASP charge density of the relaxed host cell for the pathfinder. Empty file = linear interpolation.
     kind: file
     path: examples/no_chgcar
 
@@ -117,8 +120,8 @@ artifacts:
 
   - &min_images_per_hop
     id: min_images_per_hop
-    name: Minimum frames per hop
-    description: Successful frames, endpoints included, for a hop to count.
+    name: Minimum images per hop
+    description: Successful images, endpoints included, for a hop to count.
     kind: number
     path: params/min_images_per_hop.json
     value: 3
@@ -130,7 +133,6 @@ tasks:
   - kind: horus_task
     id: host_relax
     name: Host relax
-    description: Relaxes positions and cell of the empty host.
     inputs:
       - {id: host_structure, name: Host structure, kind: file, path: examples/Si.cif}
       - *force_field
@@ -199,7 +201,6 @@ tasks:
   - kind: horus_map
     id: image_relax
     name: Image relax
-    description: Fixed-cell relax of each image.
     over:
       input_id: image_inputs
       as: item
@@ -224,7 +225,6 @@ tasks:
   - kind: horus_task
     id: barrier
     name: Barriers
-    description: Collates each hop with atomate2's collate_images_single_hop and fits the barrier.
     inputs:
       - {id: endpoints_json, name: Relaxed endpoints, kind: file, path: results/endpoints.json}
       - {id: hops, name: Hops, kind: file, path: results/hops.json}
