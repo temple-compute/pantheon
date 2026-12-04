@@ -119,6 +119,19 @@ Native Horus ports of nf-core pipelines, with the same containers, command lines
 |---|---|---|
 | W-45 | [UMA Nitro Molecular Dynamics](workflows/chemistry/w01-uma-nitro-md/README.md) | Relax any structure and run NVT MD with Meta's UMA potential in its fast single-GPU UMA Nitro mode; reports the mode that ran and ns/day |
 
+### Materials
+
+| ID | Workflow | Description |
+|---|---|---|
+| W-60 | [Equation of State](workflows/materials/w01-mlff-eos/README.md) | Relax a crystal, relax it at a range of volumes in parallel, and fit the equation of state (V0, B0, B') with an ML potential |
+| W-61 | [Elastic Tensor](workflows/materials/w02-mlff-elastic/README.md) | Apply strain deformations in parallel and fit the full elastic tensor, bulk and shear moduli with an ML potential |
+| W-62 | [Phonons](workflows/materials/w03-mlff-phonons/README.md) | Phonon band structure, DOS and thermal properties from phonopy displacements computed in parallel with an ML potential |
+| W-63 | [Grüneisen Parameters](workflows/materials/w04-mlff-gruneisen/README.md) | Phonons at three volumes in parallel, then mode Grüneisen parameters with phonopy and an ML potential |
+| W-64 | [Quasi-Harmonic Approximation](workflows/materials/w05-mlff-qha/README.md) | Phonons across an equation-of-state volume range, then thermal expansion and Gibbs energy with phonopy QHA |
+| W-65 | [MPMorph Amorphous Structures](workflows/materials/w06-mlff-mpmorph/README.md) | Build amorphous or liquid structures from a composition: MD per volume in parallel, equilibrium density, production MD and quench |
+| W-66 | [ApproxNEB Ion Migration](workflows/materials/w07-mlff-approxneb/README.md) | Migration barriers for a working ion in a host lattice with ApproxNEB, every image relaxed in parallel with an ML potential |
+| W-67 | [Relax and Stability Screen](workflows/materials/w08-mlff-relax-screen/README.md) | Relax a structure library in parallel with an ML potential and rank it by energy above the convex hull |
+
 ### AI
 
 | ID | Workflow | Description |

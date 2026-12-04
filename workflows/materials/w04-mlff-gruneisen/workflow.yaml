@@ -1,0 +1,286 @@
+kind: horus_workflow
+name: Grüneisen Parameters
+# Mode Grüneisen parameters with a machine-learned force field, ported from
+# atomate2's GruneisenMaker (forcefields/flows/gruneisen.py, atomate2 0.1.8):
+# relax -> volumes (V0, V+, V-) and displacements -> [map] static per
+# displacement -> phonons per volume -> gruneisen -> report.
+
+# --- reusable blocks -------------------------------------------------------
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w63"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+
+# One CPU node; 4 GB covers supercells up to about 100 atoms.
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "01:00:00"
+
+# For larger supercells on a GPU, use this with its own executor block
+# (UV_TORCH_BACKEND: auto and a different environment_dir).
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 16
+  walltime: "04:00:00"
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:20:00"
+
+artifacts:
+  - id: structure
+    name: Input structure
+    description: Any pymatgen-readable structure (CIF, POSCAR, pymatgen JSON).
+    kind: file
+    path: examples/Si.cif
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+  - &fmax
+    id: fmax
+    name: Force threshold (eV/Å)
+    kind: number
+    path: params/fmax.json
+    value: 0.00001
+    min: 0.000001
+    max: 0.1
+    step: 0.000001
+
+  - id: perc_vol
+    name: Volume change (fraction)
+    description: V+ and V- are V0 × (1 ± this).
+    kind: number
+    path: params/perc_vol.json
+    value: 0.01
+    min: 0.001
+    max: 0.05
+    step: 0.001
+
+  - id: min_length
+    name: Minimum supercell length (Å)
+    kind: number
+    path: params/min_length.json
+    value: 10
+    min: 5
+    max: 30
+    step: 1
+
+  - &prefer_90_degrees
+    id: prefer_90_degrees
+    name: Prefer right-angle supercell
+    kind: choice
+    path: params/prefer_90_degrees.json
+    value: "false"
+    options:
+      - {value: "false", label: Any angles}
+      - {value: "true", label: Right angles}
+
+  - id: displacement
+    name: Displacement (Å)
+    kind: number
+    path: params/displacement.json
+    value: 0.01
+    min: 0.001
+    max: 0.1
+    step: 0.001
+
+  - id: mesh
+    name: q-points per reciprocal atom
+    kind: number
+    path: params/mesh.json
+    value: 7000
+    min: 100
+    max: 50000
+    step: 100
+
+tasks:
+  - kind: horus_task
+    id: relax
+    name: Relax
+    description: Tight relaxation of the cell and atoms (V0).
+    inputs:
+      - {id: structure, name: Input structure, kind: file, path: examples/Si.cif}
+      - *force_field
+      - *fmax
+    outputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/gruneisen.py
+      args: relax --structure ${structure} --ff ${force_field} --fmax ${fmax} --out ${relaxed}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: volumes
+    name: Volumes and displacements
+    description: Expanded and shrunk cells relaxed at fixed volume, a space-group check, one supercell matrix and the phonopy displacements for all three volumes.
+    inputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+      - *force_field
+      - *fmax
+      - {id: perc_vol, name: Volume change (fraction), kind: number, path: params/perc_vol.json}
+      - {id: min_length, name: Minimum supercell length (Å), kind: number, path: params/min_length.json}
+      - *prefer_90_degrees
+      - {id: displacement, name: Displacement (Å), kind: number, path: params/displacement.json}
+    outputs:
+      - {id: displaced, name: Displaced supercells, kind: folder, path: supercells/}
+      - {id: setup, name: Phonon setup, kind: file, path: results/gruneisen_setup.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/gruneisen.py
+      args: >-
+        volumes --structure ${relaxed} --ff ${force_field} --fmax ${fmax}
+        --perc-vol ${perc_vol} --min-length ${min_length}
+        --prefer-90-degrees ${prefer_90_degrees} --displacement ${displacement}
+        --out ${displaced} --setup ${setup}
+    target:
+      kind: local
+
+  # One clone per displaced supercell (ground_d000.json, plus_d000.json, ...).
+  - kind: horus_map
+    id: static
+    name: Forces per displacement
+    over:
+      input_id: displaced
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    on_item_failure: fail # the phonons need every displacement
+    inputs:
+      - {id: displaced, name: Displaced supercells, kind: folder, path: supercells/}
+      - *force_field
+    outputs:
+      - {id: statics, name: Forces, kind: folder, path: statics/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/gruneisen.py
+      args: static --structure ${item} --ff ${force_field} --out ${statics}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: postprocess
+    name: Phonons per volume
+    description: Force constants, band structure and DOS for each of the three volumes with phonopy.
+    inputs:
+      - {id: setup, name: Phonon setup, kind: file, path: results/gruneisen_setup.json}
+      - {id: statics, name: Forces, kind: folder, path: statics/}
+    outputs:
+      - {id: phonopy, name: Phonopy files, kind: folder, path: results/phonopy/}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/gruneisen.py
+      args: postprocess --setup ${setup} --statics ${statics} --out ${phonopy}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: gruneisen
+    name: Grüneisen parameters
+    description: Mode Grüneisen parameters on a q-point mesh and along the band path with phonopy.
+    inputs:
+      - {id: setup, name: Phonon setup, kind: file, path: results/gruneisen_setup.json}
+      - {id: phonopy, name: Phonopy files, kind: folder, path: results/phonopy/}
+      - {id: mesh, name: q-points per reciprocal atom, kind: number, path: params/mesh.json}
+      - *force_field
+    outputs:
+      - {id: gruneisen_files, name: Grüneisen files, kind: folder, path: results/gruneisen_files/}
+      - {id: volumes_csv, name: Volumes, kind: file, path: results/volumes.csv}
+      - {id: modes_csv, name: Mode parameters, kind: file, path: results/modes.csv}
+      - {id: summary, name: Summary, kind: file, path: results/summary.json}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/gruneisen.py
+      args: >-
+        gruneisen --setup ${setup} --phonopy ${phonopy} --mesh ${mesh} --ff ${force_field}
+        --out ${gruneisen_files} --volumes ${volumes_csv} --modes ${modes_csv} --summary ${summary}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: report
+    name: Grüneisen report
+    description: Mode Grüneisen bands, γ against frequency and the run tables in one HTML page.
+    inputs:
+      - {id: gruneisen_files, name: Grüneisen files, kind: folder, path: results/gruneisen_files/}
+      - {id: volumes_csv, name: Volumes, kind: file, path: results/volumes.csv}
+      - {id: modes_csv, name: Mode parameters, kind: file, path: results/modes.csv}
+      - {id: summary, name: Summary, kind: file, path: results/summary.json}
+    outputs:
+      - {id: report, name: Grüneisen report, kind: file, path: results/report.html}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      args: >-
+        --gruneisen ${gruneisen_files} --volumes ${volumes_csv} --modes ${modes_csv}
+        --summary ${summary} --out ${report}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
+  - {source: artifact-force_field, source_output: force_field, target: relax, target_input: force_field}
+  - {source: artifact-fmax, source_output: fmax, target: relax, target_input: fmax}
+  - {source: relax, source_output: relaxed, target: volumes, target_input: relaxed}
+  - {source: artifact-force_field, source_output: force_field, target: volumes, target_input: force_field}
+  - {source: artifact-fmax, source_output: fmax, target: volumes, target_input: fmax}
+  - {source: artifact-perc_vol, source_output: perc_vol, target: volumes, target_input: perc_vol}
+  - {source: artifact-min_length, source_output: min_length, target: volumes, target_input: min_length}
+  - {source: artifact-prefer_90_degrees, source_output: prefer_90_degrees, target: volumes, target_input: prefer_90_degrees}
+  - {source: artifact-displacement, source_output: displacement, target: volumes, target_input: displacement}
+  - {source: volumes, source_output: displaced, target: static, target_input: displaced}
+  - {source: artifact-force_field, source_output: force_field, target: static, target_input: force_field}
+  - {source: volumes, source_output: setup, target: postprocess, target_input: setup}
+  - {source: static, source_output: statics, target: postprocess, target_input: statics}
+  - {source: volumes, source_output: setup, target: gruneisen, target_input: setup}
+  - {source: postprocess, source_output: phonopy, target: gruneisen, target_input: phonopy}
+  - {source: artifact-mesh, source_output: mesh, target: gruneisen, target_input: mesh}
+  - {source: artifact-force_field, source_output: force_field, target: gruneisen, target_input: force_field}
+  - {source: gruneisen, source_output: gruneisen_files, target: report, target_input: gruneisen_files}
+  - {source: gruneisen, source_output: volumes_csv, target: report, target_input: volumes_csv}
+  - {source: gruneisen, source_output: modes_csv, target: report, target_input: modes_csv}
+  - {source: gruneisen, source_output: summary, target: report, target_input: summary}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
