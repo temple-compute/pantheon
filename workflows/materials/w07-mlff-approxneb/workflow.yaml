@@ -1,0 +1,305 @@
+kind: horus_workflow
+name: ApproxNEB Ion Migration
+# Port of atomate2 0.1.8 ApproxNEB (common/flows/approx_neb.py,
+# forcefields/flows/approx_neb.py): host relax -> endpoints -> images ->
+# [map] image relax per hop x image -> barrier -> report.
+
+# --- reusable blocks -------------------------------------------------------
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w66"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "01:00:00"
+
+# For large cells: use `resources: *gpu` and `executor: *env_gpu` on
+# host_relax, endpoints and image_relax. The CUDA env needs its own
+# environment_dir.
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 16
+  walltime: "01:00:00"
+
+_env_gpu: &env_gpu
+  <<: *env
+  environment_dir: "../../.horus_uv_env_w66_gpu"
+  env:
+    UV_TORCH_BACKEND: auto
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:10:00"
+
+artifacts:
+  - id: host_structure
+    name: Host structure
+    description: Empty host cell or supercell, any pymatgen-readable format (CIF, POSCAR, pymatgen JSON).
+    kind: file
+    path: examples/Si.cif
+
+  - id: sites
+    name: Insertion sites and hops
+    description: 'JSON: "sites" maps an index to fractional coordinates in the host cell; "hops" lists pairs like "0+1".'
+    kind: file
+    path: examples/Si_Li_sites.json
+
+  - id: host_chgcar
+    name: Host CHGCAR
+    description: Optional VASP charge density of the relaxed host cell for the pathfinder. Empty file = linear interpolation.
+    kind: file
+    path: examples/no_chgcar
+
+  - &working_ion
+    id: working_ion
+    name: Working ion
+    kind: choice
+    path: params/working_ion.json
+    value: Li
+    options:
+      - {value: Li, label: Li}
+      - {value: Na, label: Na}
+      - {value: K, label: K}
+      - {value: Mg, label: Mg}
+      - {value: Ca, label: Ca}
+      - {value: Zn, label: Zn}
+      - {value: Al, label: Al}
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+  - &n_images
+    id: n_images
+    name: Images per hop
+    kind: number
+    path: params/n_images.json
+    value: 5
+    min: 1
+    max: 15
+    step: 1
+
+  - &selective_dynamics
+    id: selective_dynamics
+    name: Selective dynamics
+    kind: choice
+    path: params/selective_dynamics.json
+    value: fix_two_atoms
+    options:
+      - {value: fix_two_atoms, label: Fix the ion and the farthest atom}
+      - {value: none, label: Relax all atoms}
+
+  - &min_images_per_hop
+    id: min_images_per_hop
+    name: Minimum images per hop
+    description: Successful images, endpoints included, for a hop to count.
+    kind: number
+    path: params/min_images_per_hop.json
+    value: 3
+    min: 2
+    max: 17
+    step: 1
+
+tasks:
+  - kind: horus_task
+    id: host_relax
+    name: Host relax
+    inputs:
+      - {id: host_structure, name: Host structure, kind: file, path: examples/Si.cif}
+      - *force_field
+    outputs:
+      - {id: host, name: Relaxed host, kind: file, path: results/host.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/neb.py
+      args: host --structure ${host_structure} --ff ${force_field} --out ${host}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: endpoints
+    name: Endpoints
+    description: Inserts the working ion at each endpoint site and relaxes the positions at fixed cell.
+    inputs:
+      - {id: host, name: Relaxed host, kind: file, path: results/host.json}
+      - {id: sites, name: Insertion sites and hops, kind: file, path: examples/Si_Li_sites.json}
+      - *working_ion
+      - *force_field
+    outputs:
+      - {id: endpoints_json, name: Relaxed endpoints, kind: file, path: results/endpoints.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/neb.py
+      args: >-
+        endpoints --host ${host} --sites ${sites} --ion ${working_ion}
+        --ff ${force_field} --out ${endpoints_json}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: images
+    name: Images
+    description: Image structures per hop, by linear interpolation or the CHGCAR pathfinder.
+    inputs:
+      - {id: endpoints_json, name: Relaxed endpoints, kind: file, path: results/endpoints.json}
+      - {id: sites, name: Insertion sites and hops, kind: file, path: examples/Si_Li_sites.json}
+      - {id: host_chgcar, name: Host CHGCAR, kind: file, path: examples/no_chgcar}
+      - *working_ion
+      - *n_images
+      - *selective_dynamics
+    outputs:
+      - {id: image_inputs, name: Image structures, kind: folder, path: image_inputs/}
+      - {id: hops, name: Hops, kind: file, path: results/hops.json}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/neb.py
+      args: >-
+        images --endpoints ${endpoints_json} --sites ${sites} --ion ${working_ion}
+        --n-images ${n_images} --sd ${selective_dynamics} --chgcar ${host_chgcar}
+        --out ${image_inputs} --out-hops ${hops}
+    target:
+      kind: local
+
+  # One clone per file in image_inputs/ (h0-1_i01.json, ...); ${image_relax}
+  # is the clone's own slot dir. A failed image is dropped, as atomate2
+  # tolerates failed images down to min_images_per_hop.
+  - kind: horus_map
+    id: image_relax
+    name: Image relax
+    over:
+      input_id: image_inputs
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    on_item_failure: drop
+    inputs:
+      - {id: image_inputs, name: Image structures, kind: folder, path: image_inputs/}
+      - *working_ion
+      - *force_field
+    outputs:
+      - {id: image_relax, name: Image relaxes, kind: folder, path: image_relaxes/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/neb.py
+      args: image --structure ${item} --ion ${working_ion} --ff ${force_field} --out ${image_relax}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: barrier
+    name: Barriers
+    inputs:
+      - {id: endpoints_json, name: Relaxed endpoints, kind: file, path: results/endpoints.json}
+      - {id: hops, name: Hops, kind: file, path: results/hops.json}
+      - {id: image_relax, name: Image relaxes, kind: folder, path: image_relaxes/}
+      - *working_ion
+      - *force_field
+      - *min_images_per_hop
+    outputs:
+      - {id: barriers, name: Barriers, kind: file, path: results/barriers.csv}
+      - {id: profiles, name: Energy profiles, kind: file, path: results/profiles.csv}
+      - {id: profile_fit, name: Profile spline, kind: file, path: results/profile_fit.csv}
+      - {id: neb_json, name: ApproxNEB summary, kind: file, path: results/neb.json}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/neb.py
+      args: >-
+        barrier --endpoints ${endpoints_json} --hops ${hops} --relaxes ${image_relax}
+        --ion ${working_ion} --ff ${force_field} --min-images ${min_images_per_hop}
+        --out-barriers ${barriers} --out-profiles ${profiles}
+        --out-curve ${profile_fit} --out-json ${neb_json}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: report
+    name: ApproxNEB report
+    description: Energy profile per hop and the barrier table.
+    inputs:
+      - {id: neb_json, name: ApproxNEB summary, kind: file, path: results/neb.json}
+      - {id: barriers, name: Barriers, kind: file, path: results/barriers.csv}
+      - {id: profiles, name: Energy profiles, kind: file, path: results/profiles.csv}
+      - {id: profile_fit, name: Profile spline, kind: file, path: results/profile_fit.csv}
+    outputs:
+      - {id: report, name: ApproxNEB report, kind: file, path: results/report.html}
+    executor:
+      kind: shell
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: >-
+        --summary ${neb_json} --barriers ${barriers} --profiles ${profiles}
+        --curve ${profile_fit} --out ${report}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-host_structure, source_output: host_structure, target: host_relax, target_input: host_structure}
+  - {source: artifact-force_field, source_output: force_field, target: host_relax, target_input: force_field}
+  - {source: host_relax, source_output: host, target: endpoints, target_input: host}
+  - {source: artifact-sites, source_output: sites, target: endpoints, target_input: sites}
+  - {source: artifact-working_ion, source_output: working_ion, target: endpoints, target_input: working_ion}
+  - {source: artifact-force_field, source_output: force_field, target: endpoints, target_input: force_field}
+  - {source: endpoints, source_output: endpoints_json, target: images, target_input: endpoints_json}
+  - {source: artifact-sites, source_output: sites, target: images, target_input: sites}
+  - {source: artifact-host_chgcar, source_output: host_chgcar, target: images, target_input: host_chgcar}
+  - {source: artifact-working_ion, source_output: working_ion, target: images, target_input: working_ion}
+  - {source: artifact-n_images, source_output: n_images, target: images, target_input: n_images}
+  - {source: artifact-selective_dynamics, source_output: selective_dynamics, target: images, target_input: selective_dynamics}
+  - {source: images, source_output: image_inputs, target: image_relax, target_input: image_inputs}
+  - {source: artifact-working_ion, source_output: working_ion, target: image_relax, target_input: working_ion}
+  - {source: artifact-force_field, source_output: force_field, target: image_relax, target_input: force_field}
+  - {source: endpoints, source_output: endpoints_json, target: barrier, target_input: endpoints_json}
+  - {source: images, source_output: hops, target: barrier, target_input: hops}
+  - {source: image_relax, source_output: image_relax, target: barrier, target_input: image_relax}
+  - {source: artifact-working_ion, source_output: working_ion, target: barrier, target_input: working_ion}
+  - {source: artifact-force_field, source_output: force_field, target: barrier, target_input: force_field}
+  - {source: artifact-min_images_per_hop, source_output: min_images_per_hop, target: barrier, target_input: min_images_per_hop}
+  - {source: barrier, source_output: neb_json, target: report, target_input: neb_json}
+  - {source: barrier, source_output: barriers, target: report, target_input: barriers}
+  - {source: barrier, source_output: profiles, target: report, target_input: profiles}
+  - {source: barrier, source_output: profile_fit, target: report, target_input: profile_fit}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

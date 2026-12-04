@@ -1,0 +1,321 @@
+kind: horus_workflow
+name: Quasi-Harmonic Approximation
+# Quasi-harmonic thermal expansion with a machine-learned force field, ported
+# from atomate2's ForceFieldQhaMaker (forcefields/flows/qha.py, atomate2 0.1.8):
+# relax -> volumes -> displacements -> [map] static per displacement
+# -> phonons per volume -> QHA -> report.
+
+# --- reusable blocks -------------------------------------------------------
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w64"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+
+# One CPU node; 4 GB covers supercells up to about 100 atoms.
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "01:00:00"
+
+# For larger supercells on a GPU, use this with its own executor block
+# (UV_TORCH_BACKEND: auto and a different environment_dir).
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 16
+  walltime: "04:00:00"
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:20:00"
+
+artifacts:
+  - id: structure
+    name: Input structure
+    description: Any pymatgen-readable structure (CIF, POSCAR, pymatgen JSON).
+    kind: file
+    path: examples/Si.cif
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+  - id: max_strain
+    name: Maximum linear strain
+    description: Strains run from minus to plus this value.
+    kind: number
+    path: params/max_strain.json
+    value: 0.05
+    min: 0.01
+    max: 0.2
+    step: 0.01
+
+  - id: number_of_frames
+    name: Strained volumes
+    description: Number of strained cells besides the relaxed one.
+    kind: number
+    path: params/number_of_frames.json
+    value: 6
+    min: 4
+    max: 20
+    step: 1
+
+  - id: min_length
+    name: Minimum supercell length (Å)
+    kind: number
+    path: params/min_length.json
+    value: 10
+    min: 5
+    max: 30
+    step: 1
+
+  - &prefer_90_degrees
+    id: prefer_90_degrees
+    name: Prefer right-angle supercell
+    kind: choice
+    path: params/prefer_90_degrees.json
+    value: "false"
+    options:
+      - {value: "false", label: Any angles}
+      - {value: "true", label: Right angles}
+
+  - &eos_type
+    id: eos_type
+    name: Equation of state
+    kind: choice
+    path: params/eos_type.json
+    value: vinet
+    options:
+      - {value: vinet, label: Vinet}
+      - {value: birch_murnaghan, label: Birch-Murnaghan}
+      - {value: murnaghan, label: Murnaghan}
+
+  - id: pressure
+    name: Pressure (GPa)
+    kind: number
+    path: params/pressure.json
+    value: 0
+    min: 0
+    max: 100
+    step: 0.5
+
+  - &ignore_imaginary_modes
+    id: ignore_imaginary_modes
+    name: Volumes with imaginary modes
+    kind: choice
+    path: params/ignore_imaginary_modes.json
+    value: "false"
+    options:
+      - {value: "false", label: Leave out}
+      - {value: "true", label: Keep}
+
+tasks:
+  - kind: horus_task
+    id: relax
+    name: Relax
+    description: Tight relaxation of the cell and atoms (fmax 1e-5).
+    inputs:
+      - {id: structure, name: Input structure, kind: file, path: examples/Si.cif}
+      - *force_field
+    outputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qha.py
+      args: relax --structure ${structure} --ff ${force_field} --out ${relaxed}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: volumes
+    name: Strained volumes
+    description: Isotropic strains of the relaxed cell, a fixed-volume relax of each and the energy of every cell.
+    inputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+      - *force_field
+      - {id: max_strain, name: Maximum linear strain, kind: number, path: params/max_strain.json}
+      - {id: number_of_frames, name: Strained volumes, kind: number, path: params/number_of_frames.json}
+    outputs:
+      - {id: cells, name: Volume cells, kind: file, path: results/volumes.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qha.py
+      args: >-
+        volumes --structure ${relaxed} --ff ${force_field}
+        --max-strain ${max_strain} --frames ${number_of_frames} --out ${cells}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: displacements
+    name: Displacements
+    description: One supercell matrix from the relaxed cell and the phonopy displacements of every volume.
+    inputs:
+      - {id: cells, name: Volume cells, kind: file, path: results/volumes.json}
+      - {id: min_length, name: Minimum supercell length (Å), kind: number, path: params/min_length.json}
+      - *prefer_90_degrees
+    outputs:
+      - {id: displaced, name: Displaced supercells, kind: folder, path: supercells/}
+      - {id: setup, name: Phonon setup, kind: file, path: results/phonon_setup.json}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qha.py
+      args: >-
+        displacements --volumes ${cells} --min-length ${min_length}
+        --prefer-90-degrees ${prefer_90_degrees} --out ${displaced} --setup ${setup}
+    target:
+      kind: local
+
+  # One clone per displaced supercell of every volume (v00_d000.json, ...).
+  - kind: horus_map
+    id: static
+    name: Forces per displacement
+    over:
+      input_id: displaced
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    on_item_failure: fail # every volume needs all its displacements
+    inputs:
+      - {id: displaced, name: Displaced supercells, kind: folder, path: supercells/}
+      - *force_field
+    outputs:
+      - {id: statics, name: Forces, kind: folder, path: statics/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qha.py
+      args: static --structure ${item} --ff ${force_field} --out ${statics}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: phonons
+    name: Phonons per volume
+    description: Force constants and thermal properties of every volume with phonopy.
+    inputs:
+      - {id: cells, name: Volume cells, kind: file, path: results/volumes.json}
+      - {id: setup, name: Phonon setup, kind: file, path: results/phonon_setup.json}
+      - {id: statics, name: Forces, kind: folder, path: statics/}
+    outputs:
+      - {id: runs, name: Phonon runs, kind: folder, path: results/phonon_runs/}
+      - {id: volume_table, name: Volumes, kind: file, path: results/phonon_volumes.csv}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qha.py
+      args: >-
+        phonons --volumes ${cells} --setup ${setup} --statics ${statics}
+        --out ${runs} --table ${volume_table}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: qha
+    name: QHA
+    description: Phonopy QHA on the free energy of every volume.
+    inputs:
+      - {id: cells, name: Volume cells, kind: file, path: results/volumes.json}
+      - {id: runs, name: Phonon runs, kind: folder, path: results/phonon_runs/}
+      - *force_field
+      - *eos_type
+      - {id: pressure, name: Pressure (GPa), kind: number, path: params/pressure.json}
+      - *ignore_imaginary_modes
+    outputs:
+      - {id: qha_files, name: QHA files, kind: folder, path: results/qha_files/}
+      - {id: thermal, name: Thermal properties, kind: file, path: results/qha.csv}
+      - {id: summary, name: Summary, kind: file, path: results/summary.json}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qha.py
+      args: >-
+        qha --volumes ${cells} --phonons ${runs} --ff ${force_field} --eos ${eos_type}
+        --pressure ${pressure} --ignore-imaginary ${ignore_imaginary_modes}
+        --out ${qha_files} --table ${thermal} --summary ${summary}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: report
+    name: QHA report
+    description: F(V), thermal expansion, G, B and Cp against temperature in one HTML page.
+    inputs:
+      - {id: qha_files, name: QHA files, kind: folder, path: results/qha_files/}
+      - {id: thermal, name: Thermal properties, kind: file, path: results/qha.csv}
+      - {id: summary, name: Summary, kind: file, path: results/summary.json}
+      - {id: volume_table, name: Volumes, kind: file, path: results/phonon_volumes.csv}
+    outputs:
+      - {id: report, name: QHA report, kind: file, path: results/report.html}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      args: >-
+        --qha ${qha_files} --table ${thermal} --summary ${summary}
+        --volumes ${volume_table} --out ${report}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
+  - {source: artifact-force_field, source_output: force_field, target: relax, target_input: force_field}
+  - {source: relax, source_output: relaxed, target: volumes, target_input: relaxed}
+  - {source: artifact-force_field, source_output: force_field, target: volumes, target_input: force_field}
+  - {source: artifact-max_strain, source_output: max_strain, target: volumes, target_input: max_strain}
+  - {source: artifact-number_of_frames, source_output: number_of_frames, target: volumes, target_input: number_of_frames}
+  - {source: volumes, source_output: cells, target: displacements, target_input: cells}
+  - {source: artifact-min_length, source_output: min_length, target: displacements, target_input: min_length}
+  - {source: artifact-prefer_90_degrees, source_output: prefer_90_degrees, target: displacements, target_input: prefer_90_degrees}
+  - {source: displacements, source_output: displaced, target: static, target_input: displaced}
+  - {source: artifact-force_field, source_output: force_field, target: static, target_input: force_field}
+  - {source: volumes, source_output: cells, target: phonons, target_input: cells}
+  - {source: displacements, source_output: setup, target: phonons, target_input: setup}
+  - {source: static, source_output: statics, target: phonons, target_input: statics}
+  - {source: volumes, source_output: cells, target: qha, target_input: cells}
+  - {source: phonons, source_output: runs, target: qha, target_input: runs}
+  - {source: artifact-force_field, source_output: force_field, target: qha, target_input: force_field}
+  - {source: artifact-eos_type, source_output: eos_type, target: qha, target_input: eos_type}
+  - {source: artifact-pressure, source_output: pressure, target: qha, target_input: pressure}
+  - {source: artifact-ignore_imaginary_modes, source_output: ignore_imaginary_modes, target: qha, target_input: ignore_imaginary_modes}
+  - {source: qha, source_output: qha_files, target: report, target_input: qha_files}
+  - {source: qha, source_output: thermal, target: report, target_input: thermal}
+  - {source: qha, source_output: summary, target: report, target_input: summary}
+  - {source: phonons, source_output: volume_table, target: report, target_input: volume_table}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

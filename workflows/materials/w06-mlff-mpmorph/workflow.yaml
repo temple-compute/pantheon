@@ -1,0 +1,354 @@
+kind: horus_workflow
+name: MPMorph Amorphous Structures
+# Port of atomate2 0.1.8 MPMorphMLFFMDMaker (forcefields/flows/mpmorph.py):
+# random packed cell -> [map] NVT MD per volume -> P-V fit (equilibrium
+# volume) -> production MD -> fast or slow quench -> report.
+
+# --- reusable blocks -------------------------------------------------------
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w65"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+    - "packmol==100.4.0"
+
+# Step and atom limits below keep a 32-atom cell inside this walltime (about
+# 0.22 s per MD step on 4 threads; fit_volume may run 3 extra volume MDs).
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "02:00:00"
+
+# For large cells: use `resources: *gpu` and `executor: *env_gpu` on the MD
+# tasks. The CUDA env needs its own environment_dir.
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 16
+  walltime: "02:00:00"
+
+_env_gpu: &env_gpu
+  <<: *env
+  environment_dir: "../../.horus_uv_env_w65_gpu"
+  env:
+    UV_TORCH_BACKEND: auto
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+
+artifacts:
+  - &composition
+    id: composition
+    name: Composition
+    description: Chemical formula of the amorphous cell, for example Si or SiO2.
+    kind: string
+    path: params/composition.txt
+    value: Si
+    max_length: 100
+
+  - &target_atoms
+    id: target_atoms
+    name: Target atoms
+    description: Atoms in the cell, rounded up to whole formula units.
+    kind: number
+    path: params/target_atoms.json
+    value: 32
+    min: 4
+    max: 200
+    step: 1
+
+  - &vol_per_atom
+    id: vol_per_atom
+    name: Starting volume per atom (Å³)
+    kind: number
+    path: params/vol_per_atom.json
+    value: 20
+    min: 5
+    max: 100
+    step: 0.5
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+  - &temperature_K
+    id: temperature_K
+    name: Temperature (K)
+    description: NVT temperature of the volume search and the production run.
+    kind: number
+    path: params/temperature_K.json
+    value: 3000
+    min: 100
+    max: 6000
+    step: 100
+
+  - &max_strain
+    id: max_strain
+    name: Maximum linear strain
+    description: Strains run from minus to plus this value.
+    kind: number
+    path: params/max_strain.json
+    value: 0.1
+    min: 0.01
+    max: 0.2
+    step: 0.01
+
+  - &n_steps_convergence
+    id: n_steps_convergence
+    name: Volume MD steps
+    kind: number
+    path: params/n_steps_convergence.json
+    value: 300
+    min: 50
+    max: 10000
+    step: 50
+
+  - &n_steps_production
+    id: n_steps_production
+    name: Production MD steps
+    kind: number
+    path: params/n_steps_production.json
+    value: 1000
+    min: 50
+    max: 30000
+    step: 50
+
+  - &quench_mode
+    id: quench_mode
+    name: Quench
+    kind: choice
+    path: params/quench_mode.json
+    value: fast
+    options:
+      - {value: fast, label: "Fast: relax, relax, static at 0 K"}
+      - {value: slow, label: "Slow: NVT holds from 3000 K to 1000 K in 500 K steps"}
+
+  - &quench_n_steps
+    id: quench_n_steps
+    name: Slow quench hold steps
+    kind: number
+    path: params/quench_n_steps.json
+    value: 1000
+    min: 50
+    max: 5000
+    step: 50
+
+tasks:
+  - kind: horus_task
+    id: pack
+    name: Random packed cell
+    description: Packmol random cell of the composition, the volume grid around it, and one static to fetch the force-field weights.
+    inputs:
+      - *composition
+      - *target_atoms
+      - *vol_per_atom
+      - *max_strain
+      - *force_field
+    outputs:
+      - {id: packed, name: Packed cell, kind: file, path: results/packed.json}
+      - {id: volume_grid, name: Volume grid, kind: folder, path: volume_grid/}
+      - {id: grid_setup, name: Grid setup, kind: file, path: results/grid_setup.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/mpmorph.py
+      args: >-
+        pack --composition ${composition} --atoms ${target_atoms}
+        --vol-per-atom ${vol_per_atom} --strain ${max_strain} --ff ${force_field}
+        --out-packed ${packed} --out-grid ${volume_grid} --out-setup ${grid_setup}
+    target:
+      kind: local
+
+  # One clone per cell in volume_grid/ (s0 ... s4). ${eq_runs} is the clone's
+  # own slot dir (eq_runs/s0/, ...).
+  - kind: horus_map
+    id: eq_md
+    name: NVT MD per volume
+    over:
+      input_id: grid_in
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    inputs:
+      - {id: grid_in, name: Volume grid, kind: folder, path: volume_grid/}
+      - *force_field
+      - *temperature_K
+      - *n_steps_convergence
+    outputs:
+      - {id: eq_runs, name: Volume MD runs, kind: folder, path: eq_runs/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/mpmorph.py
+      args: >-
+        md --structure ${item} --ff ${force_field} --temperature ${temperature_K}
+        --steps ${n_steps_convergence} --out ${eq_runs}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: fit_volume
+    name: Equilibrium volume
+    description: Birch-Murnaghan P-V fit; runs up to 3 extra MDs when the pressures do not bracket V0.
+    inputs:
+      - {id: eq_runs_in, name: Volume MD runs, kind: folder, path: eq_runs/}
+      - {id: packed, name: Packed cell, kind: file, path: results/packed.json}
+      - {id: grid_setup, name: Grid setup, kind: file, path: results/grid_setup.json}
+      - *force_field
+      - *temperature_K
+      - *n_steps_convergence
+    outputs:
+      - {id: equilibrium, name: Cell at V0, kind: file, path: results/equilibrium.json}
+      - {id: pv_fit, name: P-V fit, kind: file, path: results/pv_fit.json}
+      - {id: pv_points, name: P-V points, kind: file, path: results/pv_points.csv}
+      - {id: pv_curve, name: P-V curve, kind: file, path: results/pv_curve.csv}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/mpmorph.py
+      args: >-
+        fit --runs ${eq_runs_in} --packed ${packed} --setup ${grid_setup}
+        --ff ${force_field} --temperature ${temperature_K} --steps ${n_steps_convergence}
+        --out-structure ${equilibrium} --out-fit ${pv_fit}
+        --out-points ${pv_points} --out-curve ${pv_curve}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: production
+    name: Production MD
+    inputs:
+      - {id: equilibrium, name: Cell at V0, kind: file, path: results/equilibrium.json}
+      - *force_field
+      - *temperature_K
+      - *n_steps_production
+    outputs:
+      - {id: production_cell, name: Final MD frame, kind: file, path: results/production.json}
+      - {id: trajectory, name: MD trajectory, kind: file, path: results/production.xyz}
+      - {id: thermo, name: Production thermo, kind: file, path: results/production_thermo.csv}
+      - {id: rdf_liquid, name: Liquid RDF, kind: file, path: results/rdf_liquid.csv}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/mpmorph.py
+      args: >-
+        production --structure ${equilibrium} --ff ${force_field}
+        --temperature ${temperature_K} --steps ${n_steps_production}
+        --out-structure ${production_cell} --out-traj ${trajectory}
+        --out-thermo ${thermo} --out-rdf ${rdf_liquid}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: quench
+    name: Quench
+    inputs:
+      - {id: production_cell, name: Final MD frame, kind: file, path: results/production.json}
+      - *force_field
+      - *quench_mode
+      - *quench_n_steps
+    outputs:
+      - {id: quenched, name: Amorphous cell, kind: file, path: results/quenched.json}
+      - {id: quenched_cif, name: Amorphous cell (CIF), kind: file, path: results/quenched.cif}
+      - {id: quench_summary, name: Quench summary, kind: file, path: results/quench.json}
+      - {id: rdf_quenched, name: Amorphous RDF, kind: file, path: results/rdf_quenched.csv}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/mpmorph.py
+      args: >-
+        quench --structure ${production_cell} --ff ${force_field}
+        --mode ${quench_mode} --steps ${quench_n_steps}
+        --out-structure ${quenched} --out-cif ${quenched_cif}
+        --out-summary ${quench_summary} --out-rdf ${rdf_quenched}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: report
+    name: MPMorph report
+    inputs:
+      - {id: pv_fit, name: P-V fit, kind: file, path: results/pv_fit.json}
+      - {id: pv_points, name: P-V points, kind: file, path: results/pv_points.csv}
+      - {id: pv_curve, name: P-V curve, kind: file, path: results/pv_curve.csv}
+      - {id: thermo, name: Production thermo, kind: file, path: results/production_thermo.csv}
+      - {id: rdf_liquid, name: Liquid RDF, kind: file, path: results/rdf_liquid.csv}
+      - {id: rdf_quenched, name: Amorphous RDF, kind: file, path: results/rdf_quenched.csv}
+      - {id: quench_summary, name: Quench summary, kind: file, path: results/quench.json}
+    outputs:
+      - {id: report, name: MPMorph report, kind: file, path: results/report.html}
+      - {id: summary, name: Summary, kind: file, path: results/summary.csv}
+    executor:
+      kind: shell
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: >-
+        --fit ${pv_fit} --points ${pv_points} --curve ${pv_curve} --thermo ${thermo}
+        --rdf-liquid ${rdf_liquid} --rdf-quenched ${rdf_quenched}
+        --quench ${quench_summary} --out ${report} --summary ${summary}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-composition, source_output: composition, target: pack, target_input: composition}
+  - {source: artifact-target_atoms, source_output: target_atoms, target: pack, target_input: target_atoms}
+  - {source: artifact-vol_per_atom, source_output: vol_per_atom, target: pack, target_input: vol_per_atom}
+  - {source: artifact-max_strain, source_output: max_strain, target: pack, target_input: max_strain}
+  - {source: artifact-force_field, source_output: force_field, target: pack, target_input: force_field}
+  - {source: pack, source_output: volume_grid, target: eq_md, target_input: grid_in}
+  - {source: artifact-force_field, source_output: force_field, target: eq_md, target_input: force_field}
+  - {source: artifact-temperature_K, source_output: temperature_K, target: eq_md, target_input: temperature_K}
+  - {source: artifact-n_steps_convergence, source_output: n_steps_convergence, target: eq_md, target_input: n_steps_convergence}
+  - {source: eq_md, source_output: eq_runs, target: fit_volume, target_input: eq_runs_in}
+  - {source: pack, source_output: packed, target: fit_volume, target_input: packed}
+  - {source: pack, source_output: grid_setup, target: fit_volume, target_input: grid_setup}
+  - {source: artifact-force_field, source_output: force_field, target: fit_volume, target_input: force_field}
+  - {source: artifact-temperature_K, source_output: temperature_K, target: fit_volume, target_input: temperature_K}
+  - {source: artifact-n_steps_convergence, source_output: n_steps_convergence, target: fit_volume, target_input: n_steps_convergence}
+  - {source: fit_volume, source_output: equilibrium, target: production, target_input: equilibrium}
+  - {source: artifact-force_field, source_output: force_field, target: production, target_input: force_field}
+  - {source: artifact-temperature_K, source_output: temperature_K, target: production, target_input: temperature_K}
+  - {source: artifact-n_steps_production, source_output: n_steps_production, target: production, target_input: n_steps_production}
+  - {source: production, source_output: production_cell, target: quench, target_input: production_cell}
+  - {source: artifact-force_field, source_output: force_field, target: quench, target_input: force_field}
+  - {source: artifact-quench_mode, source_output: quench_mode, target: quench, target_input: quench_mode}
+  - {source: artifact-quench_n_steps, source_output: quench_n_steps, target: quench, target_input: quench_n_steps}
+  - {source: fit_volume, source_output: pv_fit, target: report, target_input: pv_fit}
+  - {source: fit_volume, source_output: pv_points, target: report, target_input: pv_points}
+  - {source: fit_volume, source_output: pv_curve, target: report, target_input: pv_curve}
+  - {source: production, source_output: thermo, target: report, target_input: thermo}
+  - {source: production, source_output: rdf_liquid, target: report, target_input: rdf_liquid}
+  - {source: quench, source_output: rdf_quenched, target: report, target_input: rdf_quenched}
+  - {source: quench, source_output: quench_summary, target: report, target_input: quench_summary}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

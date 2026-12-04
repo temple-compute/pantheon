@@ -1,0 +1,224 @@
+kind: horus_workflow
+name: Equation of State
+# Port of atomate2 0.1.8 ForceFieldEosMaker (forcefields/flows/eos.py):
+# relax -> volumes -> [map] fixed-volume relax -> EOS fit -> report.
+
+# --- reusable blocks -------------------------------------------------------
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w60"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "01:00:00"
+
+# For large cells: use `resources: *gpu` and `executor: *env_gpu` on relax and
+# eos_relax. The CUDA env needs its own environment_dir.
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 16
+  walltime: "01:00:00"
+
+_env_gpu: &env_gpu
+  <<: *env
+  environment_dir: "../../.horus_uv_env_w60_gpu"
+  env:
+    UV_TORCH_BACKEND: auto
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:10:00"
+
+artifacts:
+  - id: structure
+    name: Input structure
+    description: Any pymatgen-readable structure (CIF, POSCAR, pymatgen JSON). Examples are Si.cif and Cu.cif.
+    kind: file
+    path: examples/Si.cif
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+  - &max_strain
+    id: max_strain
+    name: Maximum linear strain
+    description: Strains run from minus to plus this value.
+    kind: number
+    path: params/max_strain.json
+    value: 0.05
+    min: 0.01
+    max: 0.2
+    step: 0.01
+
+  - &number_of_frames
+    id: number_of_frames
+    name: Strained volumes
+    description: Number of strained cells besides the relaxed one.
+    kind: number
+    path: params/number_of_frames.json
+    value: 6
+    min: 4
+    max: 20
+    step: 1
+
+tasks:
+  - kind: horus_task
+    id: relax
+    name: Relax
+    description: Full relaxation of positions and cell with the chosen force field.
+    inputs:
+      - {id: structure, name: Input structure, kind: file, path: examples/Si.cif}
+      - *force_field
+    outputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+      - {id: initial_relax, name: Relaxed energy and volume, kind: file, path: results/initial_relax.json}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/eos.py
+      args: relax --structure ${structure} --ff ${force_field} --out ${relaxed} --out-energy ${initial_relax}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: volumes
+    name: Strained volumes
+    description: Isotropic linear strains of the relaxed cell.
+    inputs:
+      - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
+      - *max_strain
+      - *number_of_frames
+    outputs:
+      - {id: volumes, name: Strained structures, kind: folder, path: strained/}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/eos.py
+      args: >-
+        volumes --structure ${relaxed} --max-strain ${max_strain}
+        --frames ${number_of_frames} --out ${volumes}
+    target:
+      kind: local
+
+  # One clone per file in strained/ (v00.json, v01.json, ...); ${eos_relax} is
+  # the clone's own slot dir.
+  - kind: horus_map
+    id: eos_relax
+    name: Fixed-volume relax
+    description: Relaxes atomic positions at each strained volume.
+    over:
+      input_id: volumes
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    inputs:
+      - {id: volumes, name: Strained structures, kind: folder, path: strained/}
+      - *force_field
+    outputs:
+      - {id: eos_relax, name: Fixed-volume relaxes, kind: folder, path: eos_relaxes/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/eos.py
+      args: fixed --structure ${item} --ff ${force_field} --out ${eos_relax}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: fit
+    name: EOS fit
+    description: Fits the relaxed cell and the fixed-volume points to five EOS models with atomate2's PostProcessEosEnergy.
+    inputs:
+      - {id: eos_relax, name: Fixed-volume relaxes, kind: folder, path: eos_relaxes/}
+      - {id: initial_relax, name: Relaxed energy and volume, kind: file, path: results/initial_relax.json}
+    outputs:
+      - {id: eos_points, name: E-V points, kind: file, path: results/eos_points.csv}
+      - {id: eos_curve, name: Fitted curve, kind: file, path: results/eos_curve.csv}
+      - {id: eos_fits, name: EOS models, kind: file, path: results/eos_fits.csv}
+      - {id: eos_json, name: EOS summary, kind: file, path: results/eos.json}
+    resources: *small
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/eos.py
+      args: >-
+        fit --relaxes ${eos_relax} --initial ${initial_relax}
+        --out-points ${eos_points} --out-curve ${eos_curve}
+        --out-fits ${eos_fits} --out-json ${eos_json}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: report
+    name: EOS report
+    description: E-V curve, fit residuals and the table of EOS models.
+    inputs:
+      - {id: eos_json, name: EOS summary, kind: file, path: results/eos.json}
+      - {id: eos_points, name: E-V points, kind: file, path: results/eos_points.csv}
+      - {id: eos_curve, name: Fitted curve, kind: file, path: results/eos_curve.csv}
+      - {id: eos_fits, name: EOS models, kind: file, path: results/eos_fits.csv}
+    outputs:
+      - {id: report, name: EOS report, kind: file, path: results/report.html}
+    executor:
+      kind: shell
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: >-
+        --summary ${eos_json} --points ${eos_points} --curve ${eos_curve}
+        --fits ${eos_fits} --out ${report}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
+  - {source: artifact-force_field, source_output: force_field, target: relax, target_input: force_field}
+  - {source: relax, source_output: relaxed, target: volumes, target_input: relaxed}
+  - {source: artifact-max_strain, source_output: max_strain, target: volumes, target_input: max_strain}
+  - {source: artifact-number_of_frames, source_output: number_of_frames, target: volumes, target_input: number_of_frames}
+  - {source: volumes, source_output: volumes, target: eos_relax, target_input: volumes}
+  - {source: artifact-force_field, source_output: force_field, target: eos_relax, target_input: force_field}
+  - {source: eos_relax, source_output: eos_relax, target: fit, target_input: eos_relax}
+  - {source: relax, source_output: initial_relax, target: fit, target_input: initial_relax}
+  - {source: fit, source_output: eos_json, target: report, target_input: eos_json}
+  - {source: fit, source_output: eos_points, target: report, target_input: eos_points}
+  - {source: fit, source_output: eos_curve, target: report, target_input: eos_curve}
+  - {source: fit, source_output: eos_fits, target: report, target_input: eos_fits}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
