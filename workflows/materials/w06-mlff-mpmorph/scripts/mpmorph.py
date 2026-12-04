@@ -21,6 +21,7 @@ import argparse
 import csv
 import json
 import os
+import shutil
 import sys
 import tempfile
 import warnings
@@ -35,8 +36,10 @@ warnings.filterwarnings("ignore", category=UserWarning)
 os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")
 
 MAX_EXTRA_MDS = 3  # coordinator cap; atomate2's EquilibriumVolumeMaker allows 20
-MIN_STRAIN = 0.5  # EquilibriumVolumeMaker.min_strain default
 TRAJ_EVERY = 10  # frames kept in the trajectory file and the liquid RDF
+MAX_T_RATIO = 2.0  # second-half mean T above 2x target: the run heated up, not thermostatted
+MAX_ABS_P_KBAR = 1e4  # 1 TPa; real MPMorph grid points are a few hundred kbar
+MIN_DIST_A = 0.5  # no real bond is shorter (H2 is 0.74 A); shorter means fused atoms
 
 
 def md_calc_kwargs(ff: str) -> dict:
@@ -51,8 +54,24 @@ def pressure_kbar(voigt) -> float:
     return float(np.trace(convert_stress_from_voigt_to_symm(voigt)) / 3)
 
 
+def check_md(rows: list[dict], final: Structure, target_t: float) -> None:
+    """Stop on a blown-up MD instead of passing its pressure on."""
+    half = rows[len(rows) // 2:]
+    vals = np.array([[r["epot_eV"], r["temperature_K"], r["pressure_kbar"]] for r in rows], float)
+    t_mean = float(np.mean([r["temperature_K"] for r in half]))
+    p_mean = float(np.mean([r["pressure_kbar"] for r in half]))
+    d = final.distance_matrix + np.eye(len(final)) * 1e9
+    dmin = float(d.min())
+    if (not np.isfinite(vals).all() or not t_mean <= MAX_T_RATIO * target_t  # `not <=` also catches NaN
+            or abs(p_mean) > MAX_ABS_P_KBAR or dmin < MIN_DIST_A):
+        print(f"MD blew up at V={final.volume:.1f} A^3: mean T {t_mean:.4g} K (target {target_t:g} K), "
+              f"mean P {p_mean:.4g} kbar, min distance {dmin:.2f} A. "
+              "Lower max_strain or temperature_K, or choose another force field.", file=sys.stderr)
+        raise SystemExit(3)
+
+
 def run_md(structure: Structure, ff: str, temperature, steps: int) -> tuple:
-    """One ForceFieldMDMaker NVT run; returns (doc, thermo rows, mean pressure over the second half)."""
+    """One ForceFieldMDMaker NVT run; returns (doc, trajectory, thermo rows, mean pressure over the second half)."""
     from atomate2.forcefields.md import ForceFieldMDMaker
 
     maker = ForceFieldMDMaker(force_field_name=ff, temperature=temperature, n_steps=steps,
@@ -64,6 +83,7 @@ def run_md(structure: Structure, ff: str, temperature, steps: int) -> tuple:
     for i, fp in enumerate(traj.frame_properties):
         rows.append({"step": i, "time_ps": round(i * dt / 1000, 5), "epot_eV": fp["energy"],
                      "temperature_K": fp["temperature"], "pressure_kbar": pressure_kbar(fp["stress"])})
+    check_md(rows, doc.output.structure, float(temperature))
     # Same unit and sign as the doc's own final stress.
     assert abs(rows[-1]["pressure_kbar"] - np.trace(doc.output.stress) / 3) < 1e-6
     half = rows[len(rows) // 2:]
@@ -111,7 +131,9 @@ def pack(a: argparse.Namespace) -> None:
     # EquilibriumVolumeMaker: linear strains linspace(-s, s, n) applied as (1 + eps) * I.
     strains = np.linspace(-a.strain, a.strain, a.n_volumes)
     ts = _apply_strain_to_structure(s, [np.eye(3) * (1 + e) for e in strains])
-    a.out_grid.mkdir(parents=True, exist_ok=True)
+    # The map takes every file here as an item: drop files left by an earlier run.
+    shutil.rmtree(a.out_grid, ignore_errors=True)
+    a.out_grid.mkdir(parents=True)
     for i, t in enumerate(ts):
         t.final_structure.to(filename=str(a.out_grid / f"s{i}.json"))  # no dots: slot name = s{i}
     setup = {"composition": s.composition.reduced_formula, "n_atoms": len(s), "volume": s.volume,
@@ -150,8 +172,14 @@ def pv_fit(points: list[dict]) -> dict:
             "b0_kbar": eos.get("b0"), "b1": eos.get("b1"), "exception": eos.get("exception")}
 
 
-def equilibrate(packed: Structure, points: list[dict], run_extra) -> tuple[dict, list[dict]]:
-    """EquilibriumVolumeMaker.make recursion (common/flows/mpmorph.py:117-151), extra MDs capped."""
+def equilibrate(packed: Structure, points: list[dict], run_extra, step: float) -> tuple[dict, list[dict]]:
+    """EquilibriumVolumeMaker.make recursion (common/flows/mpmorph.py:117-151), with a safer extension.
+
+    V0 counts as bracketed only when the measured pressures change sign and the fitted V0 lies
+    inside the sampled volumes. Otherwise one more MD runs one grid step (`step`, in linear
+    strain of the packed cell) past the grid edge on the side the pressures point to, at most
+    MAX_EXTRA_MDS times; atomate2 instead adds its 0.5 min_strain, which can reach 1/8 volume.
+    """
     from atomate2.common.jobs.eos import _apply_strain_to_structure
 
     points = list(points)
@@ -160,16 +188,22 @@ def equilibrate(packed: Structure, points: list[dict], run_extra) -> tuple[dict,
         extra = sum(p["source"] == "extra" for p in points)
         if res["V0"] is None:
             raise SystemExit(f"P-V fit failed: {res['exception']}")
-        bracketed = bool(res["Vmin"] <= res["V0"] <= res["Vmax"])
-        if bracketed or extra >= MAX_EXTRA_MDS:
-            return {**res, "bracketed": bracketed, "extra_mds": extra}, points
-        v_ref = res["Vmax"] if res["V0"] > res["Vmax"] else res["Vmin"]
-        eps0 = (res["V0"] / v_ref) ** (1 / 3) - 1
-        eps = float(np.sign(eps0) * (abs(eps0) + MIN_STRAIN))
+        ps = [p["pressure"] for p in points]
+        bracketed = bool(min(ps) < 0 < max(ps) and res["Vmin"] <= res["V0"] <= res["Vmax"])
+        if bracketed:
+            return {**res, "bracketed": True, "extra_mds": extra}, points
+        if extra >= MAX_EXTRA_MDS:
+            raise SystemExit(f"V0 not bracketed after {extra} extra MDs (pressures {min(ps):.1f} to {max(ps):.1f} kbar); "
+                             "change vol_per_atom or max_strain")
+        # Positive pressure (compression) everywhere: V0 is above the grid; negative: below.
+        up = min(ps) > 0 if (min(ps) > 0 or max(ps) < 0) else res["V0"] > res["Vmax"]
+        strains = [p["linear_strain"] for p in points]
+        eps = max(strains) + step if up else min(strains) - step
         if 1 + eps < 0.3:
             raise SystemExit(f"extrapolated linear strain {eps:.3f} collapses the cell (V0={res['V0']:.1f} A^3)")
         s = _apply_strain_to_structure(packed, [np.eye(3) * (1 + eps)])[0].final_structure
-        print(f"V0={res['V0']:.1f} outside [{res['Vmin']:.1f}, {res['Vmax']:.1f}]: extra MD at strain {eps:+.3f}")
+        print(f"V0={res['V0']:.1f} not bracketed by [{res['Vmin']:.1f}, {res['Vmax']:.1f}] "
+              f"(pressures {min(ps):.1f} to {max(ps):.1f} kbar): extra MD at strain {eps:+.3f}")
         points.append({**run_extra(s), "source": "extra", "linear_strain": eps})
 
 
@@ -177,14 +211,14 @@ def fit(a: argparse.Namespace) -> None:
     packed = Structure.from_file(a.packed)
     strains = loadfn(a.setup)["linear_strains"]
     points = []
-    for i, p in enumerate(sorted(a.runs.glob("*/md.json"), key=lambda p: int(p.parent.name.lstrip("s")))):
-        points.append({**loadfn(p), "source": "grid", "linear_strain": strains[i]})
+    for p in sorted(a.runs.glob("*/md.json"), key=lambda p: int(p.parent.name.lstrip("s"))):
+        points.append({**loadfn(p), "source": "grid", "linear_strain": strains[int(p.parent.name.lstrip("s"))]})
 
     def run_extra(s: Structure) -> dict:
         _, _, rows, p = run_md(s, a.ff, a.temperature, a.steps)
         return summary_md(s, rows, p)
 
-    res, points = equilibrate(packed, points, run_extra)
+    res, points = equilibrate(packed, points, run_extra, strains[1] - strains[0])
     eq = packed.copy()
     eq.scale_lattice(res["V0"])
     eq.to(filename=str(a.out_structure))
@@ -228,9 +262,9 @@ def quench(a: argparse.Namespace) -> None:
     s = Structure.from_file(a.structure)
     stages = []
 
-    def stage(name: str, st: Structure, energy: float, temperature: float) -> None:
+    def stage(name: str, st: Structure, energy: float, temperature: float, converged="") -> None:
         stages.append({"stage": name, "temperature_K": temperature, "energy_per_atom_eV": energy / len(st),
-                       "volume_A3": st.volume, "density_g_cm3": float(st.density)})
+                       "volume_A3": st.volume, "density_g_cm3": float(st.density), "converged": converged})
         print(f"{name}: E={energy / len(st):.4f} eV/atom rho={st.density:.3f} g/cm3")
 
     if a.mode == "fast":
@@ -241,9 +275,10 @@ def quench(a: argparse.Namespace) -> None:
         for name, m in (("relax 1", fq.relax_maker), ("relax 2", fq.relax_maker2), ("static", fq.static_maker)):
             doc = m.make.original(m, s)
             s = doc.output.structure
-            stage(name, s, doc.output.energy, 0)
+            # Relaxes stop at 500 steps without raising; keep their state visible.
+            stage(name, s, doc.output.energy, 0, getattr(doc, "is_force_converged", "") if "relax" in name else "")
     else:
-        # SlowQuenchMLFFMDMaker defaults: 3000 K down to 500 K in 500 K holds (common/flows/mpmorph.py:453).
+        # SlowQuenchMLFFMDMaker defaults: holds at 3000 K down to 1000 K in 500 K steps (common/flows/mpmorph.py:453).
         from atomate2.forcefields.flows.mpmorph import SlowQuenchMLFFMDMaker
 
         sq = SlowQuenchMLFFMDMaker()
@@ -256,6 +291,8 @@ def quench(a: argparse.Namespace) -> None:
     write_csv(a.out_rdf, rdf([s]))
     a.out_summary.write_text(json.dumps({"mode": a.mode, "force_field": a.ff, "n_atoms": len(s), "composition": s.composition.reduced_formula,
                                          "energy_per_atom_eV": stages[-1]["energy_per_atom_eV"],
+                                         # 0 after the fast quench's static; the last hold's T after a slow quench.
+                                         "final_temperature_K": stages[-1]["temperature_K"],
                                          "volume_A3": s.volume, "density_g_cm3": float(s.density),
                                          "stages": stages}, indent=2))
 
@@ -267,33 +304,63 @@ def selftest() -> None:
     from ase.units import GPa
 
     assert abs(pressure_kbar([-1.0 * GPa] * 3 + [0, 0, 0]) - 10.0) < 1e-9  # 1 GPa compression = +10 kbar
+    si = Structure.from_spacegroup("Fd-3m", Lattice.cubic(5.431), ["Si"], [[0, 0, 0]]) * 2
+    flat = [{"epot_eV": -5.0, "temperature_K": 3000.0, "pressure_kbar": 10.0}] * 10
+    check_md(flat, si, 3000)
+    fused = Structure(Lattice.cubic(5), ["Si", "Si"], [[0, 0, 0], [0.06, 0, 0]])  # 0.3 A apart
+    for rows, s in ((flat[:5] + [{**flat[0], "temperature_K": 1e7}] * 5, si), (flat, fused),
+                    ([{**flat[0], "pressure_kbar": float("nan")}] * 10, si)):
+        try:
+            check_md(rows, s, 3000)
+            raise AssertionError("blown-up MD accepted")
+        except SystemExit as e:
+            assert e.code == 3, e.code
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
+        (d / "grid").mkdir()
+        (d / "grid" / "s9.json").write_text("{}")  # left by an earlier run
         pack(argparse.Namespace(composition="Si", atoms=8, vol_per_atom=20.0, strain=0.2, n_volumes=5, ff=None,
                                 out_packed=d / "packed.json", out_grid=d / "grid", out_setup=d / "setup.json"))
         packed = Structure.from_file(d / "packed.json")
         assert len(packed) == 8 and abs(packed.volume - 160) < 1e-6, packed.volume
         vols = [Structure.from_file(d / "grid" / f"s{i}.json").volume for i in range(5)]
+        assert len(list((d / "grid").iterdir())) == 5
         assert np.allclose(vols, [160 * (1 + e) ** 3 for e in (-0.2, -0.1, 0, 0.1, 0.2)]), vols
 
-    def bm_point(v: float, v0: float) -> dict:  # B0 = 1000 kbar, B' = 4
+    def bm_point(v: float, v0: float, b0: float = 1000.0, b1: float = 4.0, eps: float = 0.0) -> dict:
         from atomate2.common.jobs.eos import PostProcessEosPressure
 
-        p = float(PostProcessEosPressure._birch_murnaghan_pressure(v, 1000.0, 4.0, v0))
+        p = float(PostProcessEosPressure._birch_murnaghan_pressure(v, b0, b1, v0))
         return {"volume": v, "energy": 0.0, "pressure": p, "pressure_final": p, "epot_mean": 0.0,
-                "temperature_mean": 0.0, "source": "grid", "linear_strain": 0.0}
+                "temperature_mean": 0.0, "source": "grid", "linear_strain": eps}
+
+    def run(packed: Structure, strains: list[float], **bm) -> tuple[dict, list[dict]]:
+        v = packed.volume
+        grid = [bm_point(v * (1 + e) ** 3, eps=e, **bm) for e in strains]
+        return equilibrate(packed, grid, lambda s: bm_point(s.volume, **bm), strains[1] - strains[0])
 
     packed = Structure(Lattice.cubic(5.0), ["Si"], [[0, 0, 0]])
-    grid = [125 * (1 + e) ** 3 for e in (-0.2, -0.1, 0, 0.1, 0.2)]
-    res, pts = equilibrate(packed, [bm_point(v, 140.0) for v in grid], lambda s: bm_point(s.volume, 140.0))
+    wide = [-0.2, -0.1, 0, 0.1, 0.2]
+    res, pts = run(packed, wide, v0=140.0)
     assert res["bracketed"] and res["extra_mds"] == 0 and abs(res["V0"] - 140) < 0.1 and abs(res["b0_kbar"] - 1000) < 5, res
-    # V0 = 260 > Vmax = 216: one extra MD at strain eps0 + 0.5 brackets it.
-    res, pts = equilibrate(packed, [bm_point(v, 260.0) for v in grid], lambda s: bm_point(s.volume, 260.0))
+    # V0 = 260 > Vmax = 216: every pressure is positive, so one grid step up (strain 0.3) brackets it.
+    res, pts = run(packed, wide, v0=260.0)
     assert res["bracketed"] and res["extra_mds"] == 1 and abs(res["V0"] - 260) < 0.5, res
-    eps = pts[-1]["linear_strain"]
-    assert abs(eps - ((260 / 216) ** (1 / 3) - 1 + 0.5)) < 0.02, eps
+    assert abs(pts[-1]["linear_strain"] - 0.3) < 1e-9, pts[-1]
+    # Reviewer probe: true V0 440 below a 640 A^3 grid at +-0.1 (all pressures negative). atomate2's
+    # rule reports V0 1160 as bracketed; this one steps down once and finds 440.
+    big = Structure(Lattice.cubic(640 ** (1 / 3)), ["Si"], [[0, 0, 0]])
+    res, pts = run(big, [-0.1, -0.05, 0, 0.05, 0.1], v0=440.0, b0=174.0, b1=6.8)
+    assert res["bracketed"] and abs(res["V0"] - 440) < 5 and res["extra_mds"] == 1, res
+    assert min(p["volume"] for p in pts) > 0.5 * 640, pts
+    capped = [{**bm_point(125 * (1 + e) ** 3, 260.0, eps=e), "source": "extra" if e > 0 else "grid"}
+              for e in [*wide, 0.15]]  # three extra MDs already spent, V0 still above them
+    try:
+        equilibrate(packed, capped, lambda s: bm_point(s.volume, 260.0), 0.1)
+        raise AssertionError("unbracketed V0 accepted")
+    except SystemExit as e:
+        assert "not bracketed after 3" in str(e), e
 
-    si = Structure.from_spacegroup("Fd-3m", Lattice.cubic(5.431), ["Si"], [[0, 0, 0]]) * 2
     g = rdf([si])
     first = next(r["r_A"] for r in g if r["g_r"] > 0)  # nearest-neighbour shell of diamond Si
     assert abs(first - 2.35) < 0.06, first
@@ -304,14 +371,15 @@ def main() -> None:
     if "--selftest" in sys.argv:
         selftest()
         return
+    as_int = lambda x: int(float(x))  # noqa: E731  number params may arrive as "300.0"
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     k = sub.add_parser("pack")
     k.add_argument("--composition", required=True)
-    k.add_argument("--atoms", type=int, required=True)
+    k.add_argument("--atoms", type=as_int, required=True)
     k.add_argument("--vol-per-atom", type=float, required=True)
     k.add_argument("--strain", type=float, default=0.2)
-    k.add_argument("--n-volumes", type=int, default=5)
+    k.add_argument("--n-volumes", type=as_int, default=5)
     k.add_argument("--ff", required=True)
     k.add_argument("--out-packed", type=Path, required=True)
     k.add_argument("--out-grid", type=Path, required=True)
@@ -320,7 +388,7 @@ def main() -> None:
         s = sub.add_parser(name)
         s.add_argument("--structure" if name != "fit" else "--packed", type=Path, required=True)
         s.add_argument("--ff", required=True)
-        s.add_argument("--steps", type=int, required=True)
+        s.add_argument("--steps", type=as_int, required=True)
         if name != "quench":
             s.add_argument("--temperature", type=float, required=True)
     sub.choices["md"].add_argument("--out", type=Path, required=True)
