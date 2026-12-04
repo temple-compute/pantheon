@@ -27,9 +27,12 @@ warnings.filterwarnings("ignore", category=UserWarning)
 def _maker(ff: str, fmax: float, relax_cell: bool):
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
-    # Same kwargs as atomate2's _DEFAULT_RELAX_KWARGS for ElasticMaker.
+    # Same kwargs as atomate2's _DEFAULT_RELAX_KWARGS for ElasticMaker, except symprec for the
+    # fixed-cell strain relax: at 1e-2 a cell strained by 0.0025 still reads as cubic and
+    # FixSymmetry makes its stress hydrostatic.
     return ForceFieldRelaxMaker(force_field_name=ff, relax_cell=relax_cell,
-                                relax_kwargs={"fmax": fmax}, fix_symmetry=True)
+                                relax_kwargs={"fmax": fmax}, fix_symmetry=True,
+                                symprec=1e-2 if relax_cell else 1e-5)
 
 
 def _relax(ff: str, fmax: float, relax_cell: bool, s: Structure):
