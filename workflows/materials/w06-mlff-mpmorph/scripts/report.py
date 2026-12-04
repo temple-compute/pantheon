@@ -72,7 +72,7 @@ def chart(title: str, xlabel: str, ylabel: str, lines: dict, dots: dict | None =
 def table(rows: list[dict]) -> str:
     head = "".join(f"<th>{html.escape(k)}</th>" for k in rows[0])
     body = "".join("<tr>" + "".join(f"<td>{html.escape(str(v))}</td>" for v in r.values()) + "</tr>" for r in rows)
-    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+    return f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def fmt(v, nd: int = 3) -> str:
@@ -120,7 +120,7 @@ body {{ background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-ser
 table {{ border-collapse:collapse; margin:8px 0 20px; font-variant-numeric:tabular-nums; }}
 th, td {{ text-align:left; padding:3px 12px 3px 0; border-bottom:1px solid var(--grid); }}
 svg {{ width:100%; height:auto; }} svg text {{ fill:var(--fg); font-size:11px; }}
-figure {{ margin:20px 0; }} figcaption {{ font-weight:600; }}
+figure {{ margin:20px 0; }} figcaption {{ font-weight:600; }} .scroll {{ overflow-x:auto; }}
 </style></head><body>
 <h1>MPMorph: amorphous {html.escape(fit["composition"])}</h1>
 <table>{head}</table>
