@@ -35,6 +35,12 @@ Each DAG below is a target. The engineer can merge or split tasks after reading 
 | W-66 | `w07-mlff-approxneb` | `forcefields/flows/approx_neb.py` `ForceFieldApproxNebFromEndpointsMaker` | relax host → insert working ion at sites → relax endpoints → make images → [map] image relax (per hop × image) → barrier → report (energy profile per hop, barrier table) | a small Li or Na host |
 | W-67 | `w08-mlff-relax-screen` | `forcefields/jobs.py` relax + static makers | structure folder → [map] relax + static per structure → collect → convex hull from the library plus elemental references relaxed with the same MLFF → report (E/atom, E above hull, table) | 8 to 12 small structures of one chemical system |
 
+### Coordinator decisions after Wave 0 (see `docs/design/materials-conventions.md` section 6)
+- W-64: add a fixed-volume relax per volume (inline in make_volumes or as its own map) before the displacements.
+- W-65: [map] MD over a fixed grid of 5 volume scales, then a fit task with `MPMorphPVPostProcess`. If V0 is not bracketed, the fit task runs the extra MDs in-process with atomate2's rule, capped at 3 attempts. Then production MD, then quench (fast by default, slow as a choice).
+- W-66: optional `host_chgcar` file input. Without it (the default and the example), make images with `Structure.interpolate` plus `add_selective_dynamics_two_fixed_sites`. With it, use `get_pathfinder_results`. Then [map] relax per image, then `collate_images_single_hop` and the barrier. The README states that linear interpolation is the MLFF-only path.
+- The env, `force_field` options and call pattern come from the conventions doc. Do not re-derive them.
+
 ## 4. Test plan (per workflow)
 1. Every script: `--selftest` passes.
 2. `horus sanitize workflow.yaml` clean.
