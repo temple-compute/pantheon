@@ -295,8 +295,10 @@ so it is a fan-out: do not call it, map over its inner maker instead.
   maker, `forcefields/flows/eos.py:55`).
 - fit: `PostProcessEosEnergy().fit({"relax": {"energy": [...], "volume": [...]}})`
   (`common/jobs/eos.py:72`, `:133`), needs >= 4 points; read
-  `results["relax"]["EOS"][name]` with `v0`, `b0 GPa`, `b1`. Optional
-  `initial_relax: {"E0", "V0"}` adds the relaxed point.
+  `results["relax"]["EOS"][name]` with `v0`, `b0 GPa`, `b1`. The flow appends
+  the initial relax to `jobs["relax"]` (`common/flows/eos.py:115`), so the fit
+  gets `number_of_frames + 1` points: put the relaxed (V0, E0) in the
+  `relax` lists yourself. The `initial_relax` key is stored but not fitted.
 
 ### W-61 elastic (`forcefields/flows/elastic.py:27` `ElasticMaker`, base `common/flows/elastic.py:32`)
 - Both relaxes use `_DEFAULT_RELAX_KWARGS` (`forcefields/flows/elastic.py:19`):
@@ -332,8 +334,9 @@ so it is a fan-out: do not call it, map over its inner maker instead.
   `optimization_run_job_dir`, `optimization_run_uuid` (None is fine),
   `create_thermal_displacements`, `store_force_constants`. `uuids` must be
   strings. `store_force_constants` decides whether `phonopy.yaml` holds the
-  force constants (`common/schemas/phonons.py:608`); W-63 and W-64 must pass
-  `True` (the flow default), because they `phonopy.load` that file later. Returns `PhononBSDOSDoc` with `free_energies`, `entropies`,
+  force constants (`common/schemas/phonons.py:608`); W-63 must pass `True`
+  (the flow default), because `compute_gruneisen_param` loads that file.
+  `ForceFieldQhaMaker` passes `False` (`forcefields/flows/qha.py:152`). Returns `PhononBSDOSDoc` with `free_energies`, `entropies`,
   `heat_capacities`, `temperatures`. Writes `phonopy.yaml`, band/DOS yaml and PDF
   plots into the cwd.
 - Checked in-process on Si: 4 displacements, postprocess 2.4 s.
