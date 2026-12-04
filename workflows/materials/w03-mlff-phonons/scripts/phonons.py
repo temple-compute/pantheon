@@ -18,6 +18,7 @@ import argparse
 import csv
 import json
 import os
+import shutil
 import sys
 import tempfile
 import warnings
@@ -45,6 +46,9 @@ def relax(a: argparse.Namespace) -> None:
 
     rm = ForceFieldRelaxMaker(force_field_name=a.ff, relax_kwargs={"fmax": a.fmax})
     doc = rm.make.original(rm, Structure.from_file(a.structure))
+    # ForceFieldRelaxMaker returns normally when it runs out of steps; stop instead.
+    if not doc.is_force_converged:
+        raise SystemExit(f"relax did not reach fmax={a.fmax} in {rm.steps} steps")
     s = doc.output.structure
     # PhononMaker's static_energy_maker: the unit-cell energy for total_dft_energy.
     sm = ForceFieldStaticMaker(force_field_name=a.ff)
@@ -63,7 +67,9 @@ def displacements(a: argparse.Namespace) -> None:
     matrix = np.asarray(get_supercell_size.original(s, a.min_length, None, a.prefer_90_degrees)).tolist()
     setup = {"supercell_matrix": matrix, "displacement": a.displacement, **FIXED}
     cells = generate_phonon_displacements.original(s, **setup)
-    a.out.mkdir(parents=True, exist_ok=True)
+    # The map takes every file here as an item: drop files left by an earlier run.
+    shutil.rmtree(a.out, ignore_errors=True)
+    a.out.mkdir(parents=True)
     for i, c in enumerate(cells):
         # Slot names stop at the first dot; zero padding keeps name order = phonopy order.
         c.to(filename=str(a.out / f"d{i:03d}.json"))
@@ -172,6 +178,8 @@ def emt_fixture(d: Path) -> argparse.Namespace:
     cu = Structure(Lattice.cubic(3.59), ["Cu"] * 4, [[0, 0, 0], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]])
     cu = cu.get_primitive_structure()
     cu.to(filename=str(d / "relaxed.json"))
+    (d / "disp").mkdir()
+    (d / "disp" / "d999.json").write_text("{}")  # left by an earlier run
     displacements(argparse.Namespace(structure=d / "relaxed.json", min_length=7.0, prefer_90_degrees=False,
                                      displacement=0.01, out=d / "disp", setup=d / "setup.json"))
     for f in sorted((d / "disp").glob("*.json")):

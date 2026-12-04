@@ -30,12 +30,12 @@ report         band structure, DOS, F/S/Cv vs T               ──► results/
 
 | id | Default | Meaning |
 |---|---|---|
-| `structure` | `examples/Si.cif` | Input structure |
+| `structure` | `examples/Si.cif` | CIF, POSCAR or pymatgen JSON |
 | `force_field` | `MACE-MP-0` | MACE-MP-0, MACE-MPA-0, MACE-MP-0b3, CHGNet, MatPES-PBE or MatPES-r2SCAN |
-| `fmax` | 1e-5 | Relax force threshold (eV/Å) |
+| `fmax` | 1e-5 | Force threshold for the relax (eV/Å); a relax that does not converge stops the run |
 | `min_length` | 10 | Minimum supercell length (Å); atomate2 uses 20 |
-| `prefer_90_degrees` | off | Prefer a right-angle supercell; atomate2 uses on, which gives 360 atoms for the Si example |
-| `displacement` | 0.01 | Atomic displacement (Å) |
+| `prefer_90_degrees` | false | Right-angle supercell; atomate2 uses true, which gives 360 atoms for the Si example |
+| `displacement` | 0.01 | Phonopy displacement amplitude (Å) |
 
 The supercell is built from the relaxed cell, so its size can change with the force field. CHGNet is the legacy `chgnet` 0.3.0 model trained on MPtrj.
 
