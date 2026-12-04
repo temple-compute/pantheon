@@ -17,7 +17,6 @@ _env: &env
     OMP_NUM_THREADS: "4"
     MKL_NUM_THREADS: "4"
     OPENBLAS_NUM_THREADS: "4"
-    MPLBACKEND: Agg
   requirements:
     - "atomate2[phonons,ase,approxneb]==0.1.8"
     - "mace-torch==0.3.17"
@@ -81,7 +80,7 @@ artifacts:
     path: params/number_of_frames.json
     value: 6
     min: 4
-    max: 12
+    max: 20
     step: 1
 
   - id: min_length
@@ -271,7 +270,7 @@ tasks:
 
   - kind: horus_task
     id: report
-    name: Report
+    name: QHA report
     description: F(V), thermal expansion, G, B and Cp against temperature in one HTML page.
     inputs:
       - {id: qha_files, name: QHA files, kind: folder, path: results/qha_files/}

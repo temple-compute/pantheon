@@ -21,6 +21,7 @@ import argparse
 import csv
 import json
 import os
+import shutil
 import sys
 import tempfile
 import warnings
@@ -50,11 +51,18 @@ def as_bool(v: str) -> bool:
     return v.strip().lower() == "true"
 
 
+def converged(doc, maker):
+    """ForceFieldRelaxMaker returns normally when it runs out of steps; stop instead."""
+    if not doc.is_force_converged:
+        raise SystemExit(f"relax did not reach fmax={maker.relax_kwargs.get('fmax', 0.1)} in {maker.steps} steps")
+    return doc
+
+
 def relax(a: argparse.Namespace) -> None:
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
     maker = ForceFieldRelaxMaker(force_field_name=a.ff, **RELAX)
-    doc = maker.make.original(maker, Structure.from_file(a.structure))
+    doc = converged(maker.make.original(maker, Structure.from_file(a.structure)), maker)
     s = doc.output.structure
     a.out.parent.mkdir(parents=True, exist_ok=True)
     s.to(filename=str(a.out))
@@ -90,8 +98,9 @@ def volumes(a: argparse.Namespace) -> None:
     # eos_relax_maker: fixed-volume relax per strained cell; then PhononMaker's static_energy_maker.
     rm = ForceFieldRelaxMaker(force_field_name=a.ff, relax_cell=False, **RELAX)
     sm = ForceFieldStaticMaker(force_field_name=a.ff)
-    cells = [(0.0, s0)] + [(e, rm.make.original(rm, t.final_structure).output.structure)
-                           for e, t in zip(eps, ts, strict=True)]
+    cells = [(0.0, s0)]
+    for e, t in zip(eps, ts, strict=True):
+        cells.append((e, converged(rm.make.original(rm, t.final_structure), rm).output.structure))
     out = []
     for e, s in cells:
         energy = sm.make.original(sm, s).output.energy
@@ -109,7 +118,9 @@ def displacements(a: argparse.Namespace) -> None:
     # One supercell matrix for every volume, from the relaxed cell (as in CommonQhaMaker).
     matrix = np.asarray(get_supercell_size.original({"relax": {"structure": [eq]}}, a.min_length, None,
                                                     a.prefer_90_degrees)).tolist()
-    a.out.mkdir(parents=True, exist_ok=True)
+    # The map takes every file here as an item: drop files left by an earlier run.
+    shutil.rmtree(a.out, ignore_errors=True)
+    a.out.mkdir(parents=True)
     counts = {}
     for r in rows:
         cells = generate_phonon_displacements.original(r["structure"], supercell_matrix=matrix, **FIXED)
@@ -180,7 +191,7 @@ def phonons(a: argparse.Namespace) -> None:
                 optimization_run_job_dir=None,
                 optimization_run_uuid=None,
                 create_thermal_displacements=False,
-                store_force_constants=True,
+                store_force_constants=False,  # as ForceFieldQhaMaker; the QHA reads only the thermal data
                 **setup,
             )
             dumpfn(doc, "phonon_doc.json")
@@ -188,11 +199,10 @@ def phonons(a: argparse.Namespace) -> None:
             os.chdir(cwd)
         bands = np.asarray(doc.phonon_bandstructure.bands)
         t = list(doc.temperatures)
-        i300 = t.index(300) if 300 in t else 0
+        f300 = round(doc.free_energies[t.index(300)] / 1000, 5) if 300 in t else ""
         out.append([r["label"], round(r["strain"], 4), round(doc.volume_per_formula_unit, 4),
                     round(doc.total_dft_energy, 6), bool(doc.has_imaginary_modes),
-                    round(float(bands.min()), 4), round(float(bands.max()), 4),
-                    round(doc.free_energies[i300] / 1000, 5)])
+                    round(float(bands.min()), 4), round(float(bands.max()), 4), f300])
         print(f"{r['label']} V/fu={doc.volume_per_formula_unit:.3f} imaginary={doc.has_imaginary_modes} "
               f"min={bands.min():.3f} THz")
     with table.open("w", newline="") as fh:
@@ -234,6 +244,8 @@ def qha(a: argparse.Namespace) -> None:
     # phonopy trims the top of the temperature range, by a different amount per quantity.
     n = min(len(v) for v in cols.values())
     temps = doc.temperatures[:n]
+    if bad := [k for k, v in cols.items() if not np.all(np.isfinite(np.asarray(v[:n], dtype=float)))]:
+        raise SystemExit(f"QHA gave non-finite {', '.join(bad)}; check the volumes in phonon_volumes.csv")
     with table.open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["T_K", *cols])
@@ -281,6 +293,8 @@ def emt_fixture(d: Path) -> argparse.Namespace:
         s.apply_strain(e)
         cells.append((e, s))
     write_volumes([(e, s, emt(s).get_potential_energy()) for e, s in cells], d / "volumes.json")
+    (d / "disp").mkdir()
+    (d / "disp" / "v99_d000.json").write_text("{}")  # left by an earlier run
     displacements(argparse.Namespace(volumes=d / "volumes.json", min_length=7.0, prefer_90_degrees=False,
                                      out=d / "disp", setup=d / "setup.json"))
     for f in sorted((d / "disp").glob("*.json")):
@@ -307,7 +321,8 @@ def selftest() -> None:
         assert sum(r["equilibrium"] for r in vols) == 1 and vols[3]["equilibrium"], [r["strain"] for r in vols]
         assert len(list((d / "disp").glob("v03_d*.json"))) == loadfn(d / "setup.json")["n_displacements"]["v03"]
         info = json.loads((d / "summary.json").read_text())
-        assert len(info["volumes_in_fit"]) == 7, info
+        assert len(info["volumes_in_fit"]) == 7 and not list((d / "disp").glob("v99*")), info
+        assert all(r["F_vib_300K_kJ_mol"] for r in csv.DictReader((d / "phonon_volumes.csv").open()))
         assert info["alphaV_1e-6_per_K_300K"] > 0 and info["B_GPa_300K"] < info["B_GPa_0K"], info
         # Zero-point motion softens B slightly below the static-lattice value.
         assert 0.9 < info["B_GPa_0K"] / info["B_static_GPa"] < 1.0, info
@@ -341,7 +356,7 @@ def main() -> None:
     v.add_argument("--structure", type=Path, required=True)
     v.add_argument("--ff", required=True)
     v.add_argument("--max-strain", type=float, default=0.05)
-    v.add_argument("--frames", type=int, default=6)
+    v.add_argument("--frames", type=lambda x: int(float(x)), default=6)  # number params may arrive as "6.0"
     v.add_argument("--out", type=Path, required=True)
     g = sub.add_parser("displacements")
     g.add_argument("--volumes", type=Path, required=True)
