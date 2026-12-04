@@ -1,0 +1,192 @@
+kind: horus_workflow
+name: Relax and Stability Screen
+# Port of atomate2's force-field relax and static jobs as a stability screen:
+# references (+ stage) -> [map] relax + static per structure -> hull -> report.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w67"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels (no CUDA libs); applies to the install too
+    OMP_NUM_THREADS: "4"
+    MKL_NUM_THREADS: "4"
+    OPENBLAS_NUM_THREADS: "4"
+  requirements:
+    - "atomate2[phonons,ase,approxneb]==0.1.8"
+    - "mace-torch==0.3.17"
+    - "chgnet==0.4.2"
+    - "matgl==4.0.3"
+
+_cpu: &cpu
+  cpus: 4
+  memory_gb: 4
+  walltime: "01:00:00"
+
+# For larger cells: use on tasks given their own executor with
+# UV_TORCH_BACKEND: auto and a different environment_dir.
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 16
+  walltime: "01:00:00"
+
+artifacts:
+  - id: structures
+    name: Structures
+    description: Folder of structures of one chemical system (CIF, POSCAR or pymatgen JSON), one per file.
+    kind: folder
+    path: examples/structures/
+
+  - id: references
+    name: Elemental references
+    description: One ground-state structure per element in the structures, relaxed with the same force field.
+    kind: folder
+    path: examples/references/
+
+  - &force_field
+    id: force_field
+    name: Force field
+    kind: choice
+    path: params/force_field.json
+    value: MACE-MP-0
+    options:
+      - {value: MACE-MP-0, label: MACE-MP-0 (medium)}
+      - {value: MACE-MPA-0, label: MACE-MPA-0 (medium)}
+      - {value: MACE-MP-0b3, label: MACE-MP-0b3 (medium)}
+      - {value: CHGNet, label: CHGNet 0.3.0}
+      - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
+      - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
+
+  - &fmax
+    id: fmax
+    name: Force threshold (eV/Å)
+    kind: number
+    path: params/fmax.json
+    value: 0.1
+    min: 0.001
+    max: 1
+    step: 0.001
+
+  - &steps
+    id: steps
+    name: Maximum relax steps
+    kind: number
+    path: params/steps.json
+    value: 500
+    min: 10
+    max: 5000
+    step: 10
+
+tasks:
+  - kind: horus_task
+    id: references
+    name: Elemental references
+    description: Relaxes the elemental references and stages the structures for the map; fails if an element has no reference.
+    inputs:
+      - {id: references, name: Elemental references, kind: folder, path: examples/references/}
+      - {id: structures, name: Structures, kind: folder, path: examples/structures/}
+      - *force_field
+      - *fmax
+      - *steps
+    outputs:
+      - {id: refs, name: Reference energies, kind: file, path: results/references.json}
+      - {id: library, name: Staged structures, kind: folder, path: library/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/screen.py
+      args: >-
+        references --refs ${references} --library ${structures}
+        --ff ${force_field} --fmax ${fmax} --steps ${steps}
+        --out-refs ${refs} --out-library ${library}
+    target:
+      kind: local
+
+  # One clone per structure; ${relaxed} is the clone's slot dir (relaxed/<name>/).
+  - kind: horus_map
+    id: relax
+    name: Relax and static
+    description: ForceFieldRelaxMaker (cell relax) then ForceFieldStaticMaker per structure.
+    over:
+      input_id: library
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    inputs:
+      - {id: library, name: Staged structures, kind: folder, path: library/}
+      - *force_field
+      - *fmax
+      - *steps
+    outputs:
+      - {id: relaxed, name: Relaxed structures, kind: folder, path: relaxed/}
+    resources: *cpu
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/screen.py
+      args: relax --structure ${item} --ff ${force_field} --fmax ${fmax} --steps ${steps} --out ${relaxed}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: hull
+    name: Convex hull
+    description: Builds the pymatgen phase diagram from the structures and references; formation energy and energy above hull per structure.
+    inputs:
+      - {id: refs, name: Reference energies, kind: file, path: results/references.json}
+      - {id: relaxed, name: Relaxed structures, kind: folder, path: relaxed/}
+    outputs:
+      - {id: screen, name: Screen table, kind: file, path: results/screen.csv}
+      - {id: hull_json, name: Hull summary, kind: file, path: results/hull.json}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/screen.py
+      args: hull --refs ${refs} --relaxed ${relaxed} --out-csv ${screen} --out-json ${hull_json}
+    target:
+      kind: local
+
+  - kind: horus_task
+    id: report
+    name: Screen report
+    description: Hull plot, energy above hull per structure and the full table in one HTML page.
+    inputs:
+      - {id: screen, name: Screen table, kind: file, path: results/screen.csv}
+      - {id: hull_json, name: Hull summary, kind: file, path: results/hull.json}
+      - *force_field
+    outputs:
+      - {id: report, name: Screen report, kind: file, path: results/report.html}
+    executor:
+      kind: shell
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: --screen ${screen} --hull ${hull_json} --ff ${force_field} --out ${report}
+    target:
+      kind: local
+
+edges:
+  - {source: artifact-references, source_output: references, target: references, target_input: references}
+  - {source: artifact-structures, source_output: structures, target: references, target_input: structures}
+  - {source: artifact-force_field, source_output: force_field, target: references, target_input: force_field}
+  - {source: artifact-fmax, source_output: fmax, target: references, target_input: fmax}
+  - {source: artifact-steps, source_output: steps, target: references, target_input: steps}
+  - {source: references, source_output: library, target: relax, target_input: library}
+  - {source: artifact-force_field, source_output: force_field, target: relax, target_input: force_field}
+  - {source: artifact-fmax, source_output: fmax, target: relax, target_input: fmax}
+  - {source: artifact-steps, source_output: steps, target: relax, target_input: steps}
+  - {source: references, source_output: refs, target: hull, target_input: refs}
+  - {source: relax, source_output: relaxed, target: hull, target_input: relaxed}
+  - {source: hull, source_output: screen, target: report, target_input: screen}
+  - {source: hull, source_output: hull_json, target: report, target_input: hull_json}
+  - {source: artifact-force_field, source_output: force_field, target: report, target_input: force_field}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
