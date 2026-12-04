@@ -63,14 +63,15 @@ artifacts:
       - {value: MatPES-PBE, label: TensorNet MatPES-PBE}
       - {value: MatPES-r2SCAN, label: TensorNet MatPES-r2SCAN}
 
-  - id: fmax
-    name: Relax force threshold (eV/Å)
+  - &fmax
+    id: fmax
+    name: Force threshold (eV/Å)
     kind: number
     path: params/fmax.json
     value: 0.00001
-    min: 0.00001
+    min: 0.000001
     max: 0.1
-    step: 0.00001
+    step: 0.000001
 
   - id: perc_vol
     name: Volume change (fraction)
@@ -93,13 +94,13 @@ artifacts:
 
   - &prefer_90_degrees
     id: prefer_90_degrees
-    name: Supercell angles
+    name: Prefer right-angle supercell
     kind: choice
     path: params/prefer_90_degrees.json
     value: "false"
     options:
       - {value: "false", label: Any angles}
-      - {value: "true", label: Prefer right angles}
+      - {value: "true", label: Right angles}
 
   - id: displacement
     name: Displacement (Å)
@@ -127,7 +128,7 @@ tasks:
     inputs:
       - {id: structure, name: Input structure, kind: file, path: examples/Si.cif}
       - *force_field
-      - {id: fmax, name: Relax force threshold (eV/Å), kind: number, path: params/fmax.json}
+      - *fmax
     outputs:
       - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
     resources: *cpu
@@ -146,7 +147,7 @@ tasks:
     inputs:
       - {id: relaxed, name: Relaxed structure, kind: file, path: results/relaxed.json}
       - *force_field
-      - {id: fmax, name: Relax force threshold (eV/Å), kind: number, path: params/fmax.json}
+      - *fmax
       - {id: perc_vol, name: Volume change (fraction), kind: number, path: params/perc_vol.json}
       - {id: min_length, name: Minimum supercell length (Å), kind: number, path: params/min_length.json}
       - *prefer_90_degrees
@@ -167,7 +168,7 @@ tasks:
     target:
       kind: local
 
-  # One clone per displaced supercell (ground-d000.json, plus-d000.json, ...).
+  # One clone per displaced supercell (ground_d000.json, plus_d000.json, ...).
   - kind: horus_map
     id: static
     name: Forces per displacement
@@ -236,7 +237,7 @@ tasks:
 
   - kind: horus_task
     id: report
-    name: Report
+    name: Grüneisen report
     description: Mode Grüneisen bands, γ against frequency and the run tables in one HTML page.
     inputs:
       - {id: gruneisen_files, name: Grüneisen files, kind: folder, path: results/gruneisen_files/}

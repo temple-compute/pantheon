@@ -8,7 +8,7 @@ Usage:
     gruneisen.py relax --structure in.cif --ff MACE-MP-0 --fmax 1e-5 --out relaxed.json
     gruneisen.py volumes --structure relaxed.json --ff MACE-MP-0 --fmax 1e-5 --perc-vol 0.01
         --min-length 10 --prefer-90-degrees false --displacement 0.01 --out supercells/ --setup setup.json
-    gruneisen.py static --structure supercells/ground-d000.json --ff MACE-MP-0 --out statics/ground-d000/
+    gruneisen.py static --structure supercells/ground_d000.json --ff MACE-MP-0 --out statics/ground_d000/
     gruneisen.py postprocess --setup setup.json --statics statics/ --out phonopy/
     gruneisen.py gruneisen --setup setup.json --phonopy phonopy/ --mesh 7000 --ff MACE-MP-0
         --out gruneisen/ --volumes volumes.csv --modes modes.csv --summary summary.json
@@ -19,6 +19,7 @@ import argparse
 import csv
 import json
 import os
+import shutil
 import sys
 import tempfile
 import warnings
@@ -42,11 +43,18 @@ FIXED = {
 }
 
 
+def converged(doc, maker):
+    """ForceFieldRelaxMaker returns normally when it runs out of steps; stop instead."""
+    if not doc.is_force_converged:
+        raise SystemExit(f"relax did not reach fmax={maker.relax_kwargs.get('fmax', 0.1)} in {maker.steps} steps")
+    return doc
+
+
 def relax(a: argparse.Namespace) -> None:
     from atomate2.forcefields.jobs import ForceFieldRelaxMaker
 
     rm = ForceFieldRelaxMaker(force_field_name=a.ff, relax_kwargs={"fmax": a.fmax})
-    doc = rm.make.original(rm, Structure.from_file(a.structure))
+    doc = converged(rm.make.original(rm, Structure.from_file(a.structure)), rm)
     s = doc.output.structure
     s.properties["energy_eV"] = float(doc.output.energy)
     a.out.parent.mkdir(parents=True, exist_ok=True)
@@ -66,14 +74,16 @@ def write_displacements(cells: dict, energies: dict, a: argparse.Namespace) -> N
         raise ValueError(f"space groups differ between volumes {groups}; the fixed-volume relaxes broke symmetry")
     matrix = np.asarray(get_supercell_size.original(cells["ground"], a.min_length, None, a.prefer_90_degrees)).tolist()
     setup = {"supercell_matrix": matrix, "displacement": a.displacement, **FIXED}
-    a.out.mkdir(parents=True, exist_ok=True)
+    # The map takes every file here as an item: drop files left by an earlier run.
+    shutil.rmtree(a.out, ignore_errors=True)
+    a.out.mkdir(parents=True)
     counts = {}
     for label, s in cells.items():
         disp = generate_phonon_displacements.original(s, **setup)
         counts[label] = len(disp)
         for i, c in enumerate(disp):
-            # Slot names stop at the first dot: <label>-d<index>.
-            c.to(filename=str(a.out / f"{label}-d{i:03d}.json"))
+            # Slot names stop at the first dot: <label>_d<index>.
+            c.to(filename=str(a.out / f"{label}_d{i:03d}.json"))
     a.setup.parent.mkdir(parents=True, exist_ok=True)
     dumpfn({"settings": setup, "structures": cells, "energies": energies, "space_group": groups["ground"],
             "n_displacements": counts, "n_supercell_atoms": len(cells["ground"]) * round(abs(np.linalg.det(matrix))),
@@ -90,7 +100,7 @@ def volumes(a: argparse.Namespace) -> None:
     rm = ForceFieldRelaxMaker(force_field_name=a.ff, relax_kwargs={"fmax": a.fmax}, relax_cell=False)
     cells, energies = {"ground": ground}, {"ground": ground.properties.get("energy_eV")}
     for label in ("plus", "minus"):
-        doc = rm.make.original(rm, scaled[label])
+        doc = converged(rm.make.original(rm, scaled[label]), rm)
         cells[label], energies[label] = doc.output.structure, float(doc.output.energy)
         print(f"{label}: V={doc.output.structure.volume:.3f} E={doc.output.energy:.5f} eV")
     for s in cells.values():
@@ -102,7 +112,7 @@ def static(a: argparse.Namespace) -> None:
     import torch
     from atomate2.forcefields.jobs import ForceFieldStaticMaker
 
-    label, index = a.structure.name.split(".")[0].split("-d")
+    label, index = a.structure.name.split(".")[0].split("_d")
     maker = ForceFieldStaticMaker(force_field_name=a.ff)
     doc = maker.make.original(maker, Structure.from_file(a.structure))
     a.out.mkdir(parents=True, exist_ok=True)
@@ -208,12 +218,16 @@ def gruneisen(a: argparse.Namespace) -> None:
 
     gp = doc.gruneisen_parameter
     freqs, gammas = np.asarray(gp.frequencies).T, np.asarray(gp.gruneisen).T  # pymatgen stores (band, q)
+    # Acoustic modes at q = Γ have ω ≈ 0, so their γ is 0/0 noise: leave it out.
+    gamma_pt = np.all(np.isclose(np.asarray(gp.qpoints), 0), axis=1)[:, None] & (np.abs(freqs) < 0.1)
     with modes_csv.open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["qx", "qy", "qz", "multiplicity", "band", "frequency_THz", "gamma"])
-        for q, m, fq, gq in zip(gp.qpoints, gp.multiplicities, freqs, gammas, strict=True):
+        for q, m, fq, gq, skip in zip(gp.qpoints, gp.multiplicities, freqs, gammas, gamma_pt, strict=True):
             for j, (f, g) in enumerate(zip(fq, gq, strict=True)):
-                w.writerow([*(round(float(x), 5) for x in q), int(m), j, round(float(f), 5), round(float(g), 5)])
+                w.writerow([*(round(float(x), 5) for x in q), int(m), j, round(float(f), 5),
+                            "" if skip[j] else round(float(g), 5)])
+    kept = gammas[~gamma_pt]
 
     s = setup["structures"]["ground"]
     dp = doc.derived_properties
@@ -228,12 +242,14 @@ def gruneisen(a: argparse.Namespace) -> None:
         "mesh_kppa": a.mesh,
         "n_qpoints": len(gp.qpoints),
         "imaginary_modes": imaginary,
+        # Signed C_v-weighted mean; average_gruneisen is pymatgen's RMS value at the acoustic Debye temperature.
+        "mean_gruneisen_300K": round(float(gp.average_gruneisen(t=300, squared=False)), 4),
         "average_gruneisen": None if dp.average_gruneisen is None else round(dp.average_gruneisen, 4),
         "thermal_conductivity_slack_W_mK": (None if dp.thermal_conductivity_slack is None
                                             else round(dp.thermal_conductivity_slack, 4)),
         "acoustic_debye_temp_K": round(float(gp.acoustic_debye_temp), 2),
-        "gamma_min": round(float(gammas.min()), 4),
-        "gamma_max": round(float(gammas.max()), 4),
+        "gamma_min": round(float(kept.min()), 4),
+        "gamma_max": round(float(kept.max()), 4),
     }
     summary.write_text(json.dumps(info, indent=2))
     print(json.dumps(info))
@@ -253,16 +269,19 @@ def emt_fixture(d: Path) -> argparse.Namespace:
         cells[label].scale_lattice(cu.volume * f)  # Cu has no free coordinates: no relax needed
     a = argparse.Namespace(min_length=7.0, prefer_90_degrees=False, displacement=0.01, perc_vol=0.01,
                            out=d / "supercells", setup=d / "setup.json")
+    (d / "supercells").mkdir()
+    (d / "supercells" / "ground_d999.json").write_text("{}")  # left by an earlier run
     write_displacements(cells, dict.fromkeys(LABELS), a)
     for f in sorted((d / "supercells").glob("*.json")):
-        label, index = f.stem.split("-d")
+        label, index = f.stem.split("_d")
         atoms = AseAtomsAdaptor.get_atoms(Structure.from_file(f))
         atoms.calc = EMT()
         (d / "statics" / f.stem).mkdir(parents=True)
         dumpfn({"label": label, "index": int(index), "forces": atoms.get_forces().tolist()},
                d / "statics" / f.stem / "forces.json")
     postprocess(argparse.Namespace(setup=d / "setup.json", statics=d / "statics", out=d / "phonopy"))
-    return argparse.Namespace(setup=d / "setup.json", phonopy=d / "phonopy", mesh=1000, ff="EMT",
+    # An odd mesh (11x11x11 here) contains q = Γ, where the acoustic γ are 0/0.
+    return argparse.Namespace(setup=d / "setup.json", phonopy=d / "phonopy", mesh=1331, ff="EMT",
                               out=d / "gruneisen", volumes=d / "volumes.csv", modes=d / "modes.csv",
                               summary=d / "summary.json")
 
@@ -276,12 +295,21 @@ def selftest() -> None:
         # EMT Cu gave 2.19 when this test was written.
         assert info["average_gruneisen"] is not None and 1.0 < info["average_gruneisen"] < 4.0, info
         assert not any(info["imaginary_modes"].values()), info
+        assert 0 < info["gamma_min"] <= info["mean_gruneisen_300K"] <= info["gamma_max"] < 4, info
+        modes = list(csv.DictReader((d / "modes.csv").open()))
+        assert sum(r["gamma"] == "" for r in modes) == 3, "the three acoustic modes at Γ"
+        try:
+            converged(argparse.Namespace(is_force_converged=False),
+                      argparse.Namespace(relax_kwargs={"fmax": 1e-5}, steps=500))
+            raise AssertionError("unconverged relax accepted")
+        except SystemExit as e:
+            assert "fmax=1e-05 in 500 steps" in str(e), e
         assert (d / "phonopy" / "plus" / "plus_phonopy.yaml").exists()
         assert (d / "gruneisen" / "gruneisen_doc.json").exists()
         rows = list(csv.DictReader((d / "volumes.csv").open()))
         vols = {r["volume"]: float(r["volume_A3"]) for r in rows}
         assert vols["minus"] < vols["ground"] < vols["plus"], vols
-        assert len(list(csv.DictReader((d / "modes.csv").open()))) == 3 * info["n_qpoints"]
+        assert len(modes) == 3 * info["n_qpoints"]
         # A missing displacement must stop the postprocess.
         counts = loadfn(d / "setup.json")["n_displacements"]
         try:
@@ -302,7 +330,7 @@ def selftest() -> None:
             assert not (d / "x").exists()
         else:
             raise AssertionError("write_displacements accepted mixed space groups")
-    print(f"gruneisen.py selftest: OK (Cu/EMT average gamma {info['average_gruneisen']})")
+    print(f"gruneisen.py selftest: OK (Cu/EMT mean gamma {info['mean_gruneisen_300K']}, RMS {info['average_gruneisen']})")
 
 
 def main() -> None:

@@ -42,7 +42,8 @@ def bands_plot(doc) -> str:
     ticks = data["ticks"]
     labels = [lbl.replace("GAMMA", "Γ").replace("$\\Gamma$", "Γ") for lbl in ticks["label"]]
     # Acoustic modes at Γ give 0/0 spikes; scale the axes to the 99th percentile of |γ|.
-    gmax = max(np.percentile(abs(np.concatenate([np.ravel(g) for g in data["gruneisen"]])), 99) * 1.2, 1e-6)
+    allg = np.abs(np.concatenate([np.ravel(g) for g in data["gruneisen"]]))
+    gmax = max(np.percentile(allg[np.isfinite(allg)], 99) * 1.2, 1e-6)
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(11, 4), gridspec_kw={"wspace": 0.25})
     sc = None
     for dist, freqs, gams in zip(data["distances"], data["frequency"], data["gruneisen"], strict=True):
@@ -63,6 +64,7 @@ def bands_plot(doc) -> str:
 
 
 def mesh_plot(rows: list[dict]) -> str:
+    rows = [r for r in rows if r["gamma"]]  # empty for the acoustic modes at Γ
     f = [float(r["frequency_THz"]) for r in rows]
     g = [float(r["gamma"]) for r in rows]
     m = [float(r["multiplicity"]) for r in rows]
@@ -88,8 +90,8 @@ def build(gruneisen: Path, volumes: Path, modes: Path, summary: Path, out: Path)
     table = "".join(f"<tr><th>{html.escape(k)}</th><td>{html.escape(str(v))}</td></tr>" for k, v in info.items())
     vhead = "".join(f"<th>{html.escape(k)}</th>" for k in vrows[0])
     vbody = "".join("<tr>" + "".join(f"<td>{html.escape(v)}</td>" for v in r.values()) + "</tr>" for r in vrows)
-    gamma = info["average_gruneisen"]
-    big = "n/a" if gamma is None else f"{gamma:.3f}"
+    rms = info["average_gruneisen"]
+    rms = "n/a" if rms is None else f"{rms:.3f}"
     imag = "imaginary modes present" if any(info["imaginary_modes"].values()) else "no imaginary modes"
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -103,7 +105,8 @@ th {{ font-weight:500; }} img {{ max-width:100%; height:auto; }} .big {{ font-si
 .wrap {{ overflow-x:auto; }}
 </style></head><body>
 <h1>Grüneisen parameters: {html.escape(info["formula"])} with {html.escape(info["force_field"])}</h1>
-<p><span class="big">γ = {big}</span> average, {imag}.
+<p><span class="big">γ = {info["mean_gruneisen_300K"]:.3f}</span> C_v-weighted mean at 300 K,
+RMS γ (C_v-weighted, at Θ_D) {rms}, {imag}.
 Volumes ±{100 * info["perc_vol"]:g} %, supercell of {info["supercell_atoms"]} atoms.</p>
 {bands_plot(doc)}
 {mesh_plot(mrows)}
