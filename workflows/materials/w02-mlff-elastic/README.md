@@ -31,9 +31,9 @@ report   tensor grid, stress-strain plot, moduli       ──► results/report.
 
 | id | Default | Meaning |
 |---|---|---|
-| `structure` | `examples/Si.cif` | Input structure |
+| `structure` | `examples/Si.cif` | CIF, POSCAR or pymatgen JSON |
 | `force_field` | `MACE-MP-0` | MACE-MP-0, MACE-MPA-0, MACE-MP-0b3, CHGNet (0.3.0 MPtrj weights from the `chgnet` package), MatPES-PBE or MatPES-r2SCAN |
-| `fmax` | 1e-5 | Force threshold for both relaxations (eV/Å) |
+| `fmax` | 1e-5 | Force threshold for all relaxes (eV/Å); a relax that does not converge stops the run |
 | `max_strain` | 0.01 | Largest strain per Voigt component |
 | `n_strains` | 5 | Strains per component from -max to +max; the zero strain is dropped |
 | `symprec` | 0.1 | Symmetry tolerance for reducing and expanding the strains (Å) |

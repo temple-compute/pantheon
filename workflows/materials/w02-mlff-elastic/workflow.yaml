@@ -63,12 +63,11 @@ artifacts:
   - &fmax
     id: fmax
     name: Force threshold (eV/Å)
-    description: Force threshold for both relaxations.
     kind: number
     path: params/fmax.json
     value: 0.00001
     min: 0.000001
-    max: 0.05
+    max: 0.1
     step: 0.000001
 
   - id: max_strain
