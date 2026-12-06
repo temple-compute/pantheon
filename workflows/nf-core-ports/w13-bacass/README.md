@@ -6,7 +6,7 @@ Bacterial genome assembly and annotation from short reads: a native port of nf-c
 
 ## Overview
 
-Runs the route `nextflow run nf-core/bacass -r 2.7.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: FastQC on raw and trimmed reads, fastp, a Unicycler assembly per sample, QUAST over every assembly, BUSCO and Prokka per assembly, and the pipeline's two-pass MultiQC with its assembly-metrics tables. Per-sample steps are `horus_map` stages over a list of sample meta files. The workflow has 10 tasks (7 maps).
+Runs the route `nextflow run nf-core/bacass -r 2.7.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: FastQC on raw and trimmed reads, fastp, a Unicycler assembly per sample, QUAST over every assembly, BUSCO and Prokka per assembly, and the pipeline's two-pass MultiQC with its assembly-metrics tables. Per-sample steps are `horus_map` stages over a list of sample meta files. The workflow has 10 tasks (7 maps). Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Variants
 
