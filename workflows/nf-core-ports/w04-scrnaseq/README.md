@@ -6,7 +6,7 @@ Single-cell RNA-seq with STARsolo, h5ad and Seurat/SCE conversion and a MultiQC 
 
 ## Overview
 
-Runs the route `nextflow run nf-core/scrnaseq -r 4.2.0 -profile test,docker` takes (`--aligner star --protocol 10XV2`), as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: FastQC, the GTF gene filter, the STAR index, STARsolo per sample, MTX to h5ad per sample and matrix type, the combined h5ad per type, Seurat and SingleCellExperiment objects for every h5ad, and MultiQC. Per-sample steps are `horus_map` stages; the h5ad steps map over one item per (sample, matrix type), as Nextflow runs them. The workflow has 11 tasks (5 maps). On the test data they run the same 19 process commands as Nextflow, plus three staging tasks.
+Runs the route `nextflow run nf-core/scrnaseq -r 4.2.0 -profile test,docker` takes (`--aligner star --protocol 10XV2`), as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: FastQC, the GTF gene filter, the STAR index, STARsolo per sample, MTX to h5ad per sample and matrix type, the combined h5ad per type, Seurat and SingleCellExperiment objects for every h5ad, and MultiQC. Per-sample steps are `horus_map` stages; the h5ad steps map over one item per (sample, matrix type), as Nextflow runs them. The workflow has 11 tasks (5 maps). On the test data they run the same 19 process commands as Nextflow, plus three staging tasks. Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Variants
 
