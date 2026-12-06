@@ -47,6 +47,8 @@ mqc_inputs, multiqc               ──► results/multiqc/star_salmon/multiqc_
 
 Gene and transcript counts, featureCounts summaries, bigWigs and the MultiQC general statistics match the Nextflow run. BBSplit sometimes keeps one read pair more or less for the same input, in both engines. The MultiQC report has no software versions, workflow summary or methods sections, which nf-core builds from Nextflow run metadata.
 
+BBSplit starts Java with the whole heap committed (`-Xms` equal to `-Xmx`), so its heap comes from the memory the container can really get: the request, capped by the container's cgroup limit and the host's RAM. On a host with the requested memory this is the value Nextflow passes; on a smaller target, such as the Temple Compute OS platform target, the task still starts.
+
 ## Parameters
 
 | id | Default | Meaning |
