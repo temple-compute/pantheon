@@ -350,7 +350,7 @@ tasks:
   outputs:
   - *a_reference
   executor: {kind: shell}
-  runtime: {kind: python_script, script: scripts/stage_inputs.py, python: python3, args: 'reference --fasta ${fasta_url} --gtf ${gtf_url} --mirror ${input_mirror} --out ${reference}'}
+  runtime: {kind: python_script, script: scripts/stage_inputs.py, python: python3, args: 'reference --fasta ${fasta_url} --gtf ${gtf_url} --mirror=${input_mirror} --out ${reference}'}
   target: *t_local
 - kind: horus_task
   id: samplesheet_check
@@ -393,7 +393,7 @@ tasks:
     kind: python_script
     script: scripts/stage_inputs.py
     python: python3
-    args: reads --valid ${sheet_check}/samplesheet.valid.csv --samplesheet ${samplesheet} --mirror ${input_mirror} --reads ${reads} --runs ${runs}
+    args: reads --valid ${sheet_check}/samplesheet.valid.csv --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --runs ${runs}
   target: *t_local
 - kind: horus_task
   id: gene_bed

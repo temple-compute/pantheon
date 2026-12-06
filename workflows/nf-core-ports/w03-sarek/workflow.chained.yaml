@@ -170,7 +170,7 @@ tasks:
         reference --fasta ${fasta_url} --fasta_fai ${fasta_fai_url} --dict ${dict_url}
         --intervals ${intervals_url} --dbsnp ${dbsnp_url} --dbsnp_tbi ${dbsnp_tbi_url}
         --known_indels ${known_indels_url} --known_indels_tbi ${known_indels_tbi_url}
-        --mirror ${input_mirror} --out ${reference}
+        --mirror=${input_mirror} --out ${reference}
     target: *target
 
   - kind: horus_task
@@ -191,7 +191,7 @@ tasks:
       python: python3 # stdlib only
       args: >-
         samples --samplesheet ${samplesheet} --fasta ${fasta_url} --seq_platform ${seq_platform}
-        --seq_center ${seq_center} --mirror ${input_mirror}
+        --seq_center=${seq_center} --mirror=${input_mirror}
         --reads ${reads} --lanes ${lanes} --samples ${samples}
     target: *target
 

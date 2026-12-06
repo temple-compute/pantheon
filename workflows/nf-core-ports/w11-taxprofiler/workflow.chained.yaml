@@ -253,7 +253,7 @@ tasks:
       script: scripts/plan.py
       python: python3 # stdlib only
       args: >-
-        --samplesheet ${samplesheet} --databases ${databases} --mirror ${input_mirror}
+        --samplesheet ${samplesheet} --databases ${databases} --mirror=${input_mirror}
         --hostremoval-reference ${hostremoval_reference} --sylph-taxonomy ${sylph_taxonomy}
         --reads ${reads} --dbs ${dbs} --jobs ${j_untar}/..
     target: *target

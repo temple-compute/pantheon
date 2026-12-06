@@ -185,7 +185,7 @@ tasks:
       kind: python_script
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
-      args: reference --fasta ${fasta_url} --gtf ${gtf_url} --mirror ${input_mirror} --out ${reference}
+      args: reference --fasta ${fasta_url} --gtf ${gtf_url} --mirror=${input_mirror} --out ${reference}
     target: *target
 
   - kind: horus_task
@@ -223,7 +223,7 @@ tasks:
       python: python3 # stdlib only
       args: >-
         samples --samplesheet ${pipeline_info}/samplesheet.valid.csv --origin ${samplesheet}
-        --mirror ${input_mirror} --reads ${reads} --libs ${libs} --samples ${samples} --ips ${ips}
+        --mirror=${input_mirror} --reads ${reads} --libs ${libs} --samples ${samples} --ips ${ips}
     target: *target
 
   # ---------------------------------------------------------------- genome

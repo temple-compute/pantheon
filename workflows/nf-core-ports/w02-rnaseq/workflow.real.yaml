@@ -411,7 +411,7 @@ tasks:
     kind: python_script
     script: scripts/stage_inputs.py
     python: python3
-    args: samples --samplesheet ${samplesheet} --mirror ${input_mirror} --reads ${reads} --samples ${samples} --multi-run ${multi_run}
+    args: samples --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --samples ${samples} --multi-run ${multi_run}
   target: *t_local
 - kind: horus_task
   id: gtf_filtered
