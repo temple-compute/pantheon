@@ -112,6 +112,7 @@ Native Horus ports of nf-core pipelines, with the same containers, command lines
 | W-57 | [nf-core/viralrecon](workflows/nf-core-ports/w10-viralrecon/README.md) | nf-core/viralrecon 3.0.0 test route as native tasks: fastp, Kraken2, Bowtie2, iVar variants, SnpEff, Freyja, a BCFtools consensus with Nextclade and Pangolin, SPAdes and Unicycler assemblies per sample, then QUAST and MultiQC |
 | W-58 | [nf-core/taxprofiler](workflows/nf-core-ports/w11-taxprofiler/README.md) | nf-core/taxprofiler 2.0.1 test route as native tasks: read QC, host removal and run merging, then eleven profilers per sample and database, Krona, taxpasta and MultiQC |
 | W-59 | [nf-core/methylseq](workflows/nf-core-ports/w12-methylseq/README.md) | nf-core/methylseq 4.2.0 test route as native tasks: TrimGalore, Bismark align, deduplicate and methylation extractor per sample, then Bismark summary and MultiQC |
+| W-68 | [nf-core/bacass](workflows/nf-core-ports/w13-bacass/README.md) | nf-core/bacass 2.7.0 test route as native tasks: FastQC, fastp and a Unicycler assembly per sample, then BUSCO and Prokka per assembly, QUAST over all assemblies and MultiQC with the assembly-metrics tables |
 
 ### Chemistry
 
