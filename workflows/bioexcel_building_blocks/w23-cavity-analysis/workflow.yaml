@@ -135,7 +135,7 @@ tasks:
         --score 0,1
         --druggability ${min_druggability},1
         --volume ${min_volume},${max_volume}
-        --residue-selection ${residue_selection}
+        --residue-selection=${residue_selection}
         --distance-threshold 10
     target:
       kind: local

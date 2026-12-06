@@ -214,7 +214,7 @@ tasks:
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
       args: >-
-        samples --samplesheet ${samplesheet} --mirror ${input_mirror} --reads ${reads} --runs ${runs}
+        samples --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --runs ${runs}
         --samples ${samples} --multi-run ${multi_run} --assemblies ${assemblies} --aligns ${aligns}
     target: *target
 
@@ -229,7 +229,7 @@ tasks:
       kind: python_script
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
-      args: databases --out ${dbs} --mirror ${input_mirror} ${busco_db_url} ${cat_db_url} ${gtdb_db_url}
+      args: databases --out ${dbs} --mirror=${input_mirror} ${busco_db_url} ${cat_db_url} ${gtdb_db_url}
     target: *target
 
   - kind: horus_task

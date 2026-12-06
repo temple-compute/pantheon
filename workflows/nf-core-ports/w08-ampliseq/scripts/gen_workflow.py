@@ -262,7 +262,7 @@ def tasks() -> list[Task]:
           runtime="""kind: python_script
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
-      args: --samplesheet ${samplesheet} --metadata ${metadata_url} --ref ${dada_ref_urls} --ref ${qiime_ref_urls} --mirror ${input_mirror} --reads ${reads} --samples ${samples} --runs ${runs} --directions ${directions} --reference ${reference}"""),
+      args: --samplesheet ${samplesheet} --metadata ${metadata_url} --ref ${dada_ref_urls} --ref ${qiime_ref_urls} --mirror=${input_mirror} --reads ${reads} --samples ${samples} --runs ${runs} --directions ${directions} --reference ${reference}"""),
         T("format_taxonomy", "FORMAT_TAXONOMY", skip=[r"\.tar\.gz$"],
           stage=["for f in $$(echo ${dada_ref_urls} | tr ',' ' '); do lnas $${f##*/} ${reference}/$${f##*/}; done"],
           inputs=["dada_ref_urls"]),
@@ -473,7 +473,7 @@ def tasks_full() -> list[Task]:
           runtime="""kind: python_script
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
-      args: --samplesheet ${samplesheet} --metadata ${metadata_url} --ref ${dada_ref_urls} --ref ${qiime_ref_urls} --pplace-targets ${pplace_targets} --mirror ${input_mirror} --no-decontam --reads ${reads} --samples ${samples} --runs ${runs} --directions ${directions} --reference ${reference} --pplace ${pplace}"""),
+      args: --samplesheet ${samplesheet} --metadata ${metadata_url} --ref ${dada_ref_urls} --ref ${qiime_ref_urls} --pplace-targets ${pplace_targets} --mirror=${input_mirror} --no-decontam --reads ${reads} --samples ${samples} --runs ${runs} --directions ${directions} --reference ${reference} --pplace ${pplace}"""),
         T("format_taxonomy", "FORMAT_TAXONOMY", skip=[r"^\d+$"],
           stage=["for f in $$(echo ${dada_ref_urls} | tr ',' ' '); do lnas $${f##*/} ${reference}/$${f##*/}; done"],
           inputs=["dada_ref_urls"]),
