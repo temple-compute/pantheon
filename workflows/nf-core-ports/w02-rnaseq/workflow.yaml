@@ -469,8 +469,19 @@ tasks:
 
         # Run BBSplit
 
+        # BBTools start Java with -Xms equal to -Xmx, so the whole heap is committed up
+        # front: size it from what this container can really get (its cgroup limit and
+        # the host's RAM), not only from the request. Same value as Nextflow when the
+        # host has the requested memory.
+        mem=$$(( ${task.resources.memory_gb} * 1024 ))
+        for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+            l=$$(cat $$f 2>/dev/null || true)
+            if [ -n "$$l" ] && [ "$$l" -eq "$$l" ] 2>/dev/null && [ $$(( l / 1048576 )) -lt $$mem ]; then mem=$$(( l / 1048576 )); fi
+        done
+        host=$$(awk '/^MemTotal:/ {print int($$2 / 1024)}' /proc/meminfo)
+        if [ "$$host" -lt $$mem ]; then mem=$$host; fi
         bbsplit.sh \
-            -Xmx$$(( ${task.resources.memory_gb} * 1024 * 8 / 10 ))M \
+            -Xmx$$(( mem * 8 / 10 ))M \
             ref_primary=$$fa$$refs path=bbsplit_build \
             threads=${task.resources.cpus} \
              \
@@ -772,8 +783,19 @@ tasks:
 
         # Run BBSplit
 
+        # BBTools start Java with -Xms equal to -Xmx, so the whole heap is committed up
+        # front: size it from what this container can really get (its cgroup limit and
+        # the host's RAM), not only from the request. Same value as Nextflow when the
+        # host has the requested memory.
+        mem=$$(( ${task.resources.memory_gb} * 1024 ))
+        for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+            l=$$(cat $$f 2>/dev/null || true)
+            if [ -n "$$l" ] && [ "$$l" -eq "$$l" ] 2>/dev/null && [ $$(( l / 1048576 )) -lt $$mem ]; then mem=$$(( l / 1048576 )); fi
+        done
+        host=$$(awk '/^MemTotal:/ {print int($$2 / 1024)}' /proc/meminfo)
+        if [ "$$host" -lt $$mem ]; then mem=$$host; fi
         bbsplit.sh \
-            -Xmx$$(( ${task.resources.memory_gb} * 1024 * 8 / 10 ))M \
+            -Xmx$$(( mem * 8 / 10 ))M \
             path=index_writable \
             threads=${task.resources.cpus} \
             $$fastq_in \

@@ -49,6 +49,8 @@ Not ported (off in the test profile): MALT and MEGAN, mOTUs, KrakenUniq (no data
 
 Bracken, the Centrifuge kreport and the merged Kraken-style tables keep the pipeline's `errorStrategy 'ignore'`: a failed tool leaves no output and the task succeeds. Nextflow then drops that file from the downstream groups; here the Krona, taxpasta and merge tasks that list it fail on the missing file and stop the run. The test profile does not take this path.
 
+BBDuk starts Java with the whole heap committed (`-Xms` equal to `-Xmx`), so its heap comes from the memory the container can really get: the request, capped by the container's cgroup limit and the host's RAM. On a host with the requested memory this is the value Nextflow passes; on a smaller target, such as the Temple Compute OS platform target, the task still starts.
+
 ## Parameters
 
 | id | Default | Meaning |
