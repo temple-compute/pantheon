@@ -58,9 +58,9 @@ Wall-clock time of this port, from a blank folder to output parity, in UTC (2026
 | Start: port begun, Nextflow test run launched | 2026-12-06T18:10:29Z | 0 h 00 min |
 | YAML first runs (`horus run`, first attempt, ran end to end) | 2026-12-06T18:17:14Z | 0 h 06 min |
 | Parity proven against the Nextflow run, negative test included | 2026-12-06T18:44:02Z | 0 h 33 min |
-| Done: chained variant at parity, clean second run, PR opened | 2026-12-06T19:13:20Z | 1 h 02 min |
+| Done: chained variant at parity, clean second run, PR opened | 2026-12-06T19:16:05Z | 1 h 05 min |
 
-Total: 1.05 hours, including two Nextflow-length runs of the test data (about 30 minutes each, most of it Unicycler).
+Total: 1.09 hours, including two Nextflow-length runs of the test data (about 30 minutes each, most of it Unicycler).
 
 ## References
 
