@@ -6,7 +6,7 @@ Metagenomic taxonomic profiling with many profilers at once: a native port of nf
 
 ## Overview
 
-Runs the route `nextflow run nf-core/taxprofiler -r 2.0.1 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: read QC, host removal and run merging, then Kraken2, Bracken, Centrifuge, MetaPhlAn, Kaiju, DIAMOND, ganon, KMCP, sylph, Melon and MetaCache against every database in the database sheet, Krona charts, taxpasta tables and MultiQC. The pipeline's Groovy channel logic depends only on the two sheets, so one planning task (`scripts/plan.py`) decides which runs get which preprocessing and which (sample, database) pairs each profiler gets, and writes one folder of job files per process. Every per-run, per-pair and per-group process is a `horus_map` over its folder. The workflow has 52 tasks (46 maps).
+Runs the route `nextflow run nf-core/taxprofiler -r 2.0.1 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: read QC, host removal and run merging, then Kraken2, Bracken, Centrifuge, MetaPhlAn, Kaiju, DIAMOND, ganon, KMCP, sylph, Melon and MetaCache against every database in the database sheet, Krona charts, taxpasta tables and MultiQC. The pipeline's Groovy channel logic depends only on the two sheets, so one planning task (`scripts/plan.py`) decides which runs get which preprocessing and which (sample, database) pairs each profiler gets, and writes one folder of job files per process. Every per-run, per-pair and per-group process is a `horus_map` over its folder. The workflow has 52 tasks (46 maps). Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Variants
 
@@ -48,6 +48,8 @@ Profiles, taxpasta tables, the tools' merged tables and the MultiQC general stat
 Not ported (off in the test profile): MALT and MEGAN, mOTUs, KrakenUniq (no database in the test sheet; `plan` stops on a KrakenUniq row), AdapterRemoval, Falco, PRINSEQ++, Filtlong, Porechop, PacBio FASTQ input, prebuilt host indexes and the other `--perform_*` / `--save_*` switches. Their params are fixed at the test profile's values.
 
 Bracken, the Centrifuge kreport and the merged Kraken-style tables keep the pipeline's `errorStrategy 'ignore'`: a failed tool leaves no output and the task succeeds. Nextflow then drops that file from the downstream groups; here the Krona, taxpasta and merge tasks that list it fail on the missing file and stop the run. The test profile does not take this path.
+
+BBDuk starts Java with the whole heap committed (`-Xms` equal to `-Xmx`), so its heap comes from the memory the container can really get: the request, capped by the container's cgroup limit and the host's RAM. On a host with the requested memory this is the value Nextflow passes; on a smaller target, such as the Temple Compute OS platform target, the task still starts.
 
 ## Parameters
 

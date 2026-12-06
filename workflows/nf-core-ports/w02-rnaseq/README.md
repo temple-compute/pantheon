@@ -6,11 +6,11 @@ RNA-seq QC, alignment and quantification: a native port of nf-core/rnaseq 3.27.0
 
 ## Overview
 
-Runs the route `nextflow run nf-core/rnaseq -r 3.27.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: TrimGalore, BBSplit, STAR with Salmon (`star_salmon`), Salmon pseudo-alignment, Picard MarkDuplicates, StringTie, featureCounts biotypes, Qualimap, dupRadar, RSeQC, bigWigs and MultiQC. Per-sample steps are `horus_map` stages over a list of sample meta files. The pipeline's Groovy logic runs as small decision tasks: the minimum trimmed reads filter, `auto` strandedness from a Salmon subsample, the minimum mapped reads filter and the MultiQC sample renaming, so other samplesheets and references work too. The workflow has 71 tasks (45 maps).
+Runs the route `nextflow run nf-core/rnaseq -r 3.27.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: TrimGalore, BBSplit, STAR with Salmon (`star_salmon`), Salmon pseudo-alignment, Picard MarkDuplicates, StringTie, featureCounts biotypes, Qualimap, dupRadar, RSeQC, bigWigs and MultiQC. Per-sample steps are `horus_map` stages over a list of sample meta files. The pipeline's Groovy logic runs as small decision tasks: the minimum trimmed reads filter, `auto` strandedness from a Salmon subsample, the minimum mapped reads filter and the MultiQC sample renaming, so other samplesheets and references work too. The workflow has 71 tasks (45 maps). Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Variants
 
-Other entry points next to `workflow.yaml`. Each file's header says how it was generated.
+Other entry points next to `workflow.yaml`. Each file's header says how it was generated. `workflow.tuned.yaml` runs on the same `node` target; the others keep their own targets.
 
 - `workflow.tuned.yaml` (54 tasks, 28 maps): per-sample steps that share an image run as one task, with the same outputs.
 - `workflow.chained.yaml`: per-sample maps set `chain: true`, so a sample moves to its next step without waiting for the others, with the same outputs.
@@ -46,6 +46,8 @@ mqc_inputs, multiqc               ──► results/multiqc/star_salmon/multiqc_
 - `results/multiqc/star_salmon/`: the MultiQC report and its data tables.
 
 Gene and transcript counts, featureCounts summaries, bigWigs and the MultiQC general statistics match the Nextflow run. BBSplit sometimes keeps one read pair more or less for the same input, in both engines. The MultiQC report has no software versions, workflow summary or methods sections, which nf-core builds from Nextflow run metadata.
+
+BBSplit starts Java with the whole heap committed (`-Xms` equal to `-Xmx`), so its heap comes from the memory the container can really get: the request, capped by the container's cgroup limit and the host's RAM. On a host with the requested memory this is the value Nextflow passes; on a smaller target, such as the Temple Compute OS platform target, the task still starts.
 
 ## Parameters
 

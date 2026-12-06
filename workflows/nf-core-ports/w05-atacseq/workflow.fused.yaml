@@ -8,6 +8,10 @@ capacity:
     cpus: 16
     memory_gb: 31
 max_concurrency: 16
+targets:
+  node:
+    kind: terraform
+    instance_type: m7i.large
 artifacts:
 - id: samplesheet
   name: Samplesheet
@@ -128,7 +132,7 @@ tasks:
     python: python3
     args: reference --fasta ${fasta_url} --gtf ${gtf_url} --mirror=${input_mirror} --out ${reference}
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: samplesheet_check
   name: SAMPLESHEET_CHECK
@@ -169,7 +173,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: stage_reads
   name: Stage the reads of every run
@@ -204,7 +208,7 @@ tasks:
     python: python3
     args: reads --valid ${sheet_check}/samplesheet.valid.csv --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --runs ${runs}
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: gene_bed
   name: GTF2BED
@@ -245,7 +249,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: tss_bed
   name: TSS_EXTRACT
@@ -279,7 +283,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: chrom_sizes
   name: CUSTOM_GETCHROMSIZES
@@ -314,7 +318,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: autosomes
   name: GET_AUTOSOMES
@@ -355,7 +359,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: include_bed
   name: GENOME_BLACKLIST_REGIONS
@@ -417,7 +421,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: bwa_index
   name: BWA_INDEX
@@ -456,7 +460,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: gsize
   name: KHMER_UNIQUEKMERS
@@ -500,7 +504,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: fastqc
   name: FASTQC
@@ -556,7 +560,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: trimgalore
   name: TRIMGALORE
@@ -624,7 +628,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: filter_trimmed
   name: Filter runs by trimmed reads
@@ -658,7 +662,7 @@ tasks:
     python: python3
     args: trim-item --slot ${run} --min-trimmed-reads ${min_trimmed_reads} --out ${filter_trimmed}
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: decide_groups
   name: Group libraries and replicates
@@ -685,7 +689,7 @@ tasks:
     python: python3
     args: groups --runs ${filter_trimmed} --libraries ${libraries} --replicates ${replicates}
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: bwa_mem
   name: BWA_MEM
@@ -744,7 +748,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: lb_chain
   name: Library BAM sort, index and stats
@@ -848,7 +852,7 @@ tasks:
       mkdir -p ${lb_chain}
       bash -euo pipefail /tmp/.command1.sh && bash -euo pipefail /tmp/.command2.sh && bash -euo pipefail /tmp/.command3.sh && bash -euo pipefail /tmp/.command4.sh && bash -euo pipefail /tmp/.command5.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_merge
   name: PICARD_MERGESAMFILES_LIBRARY
@@ -904,7 +908,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_markdup
   name: MERGED_LIBRARY_MARKDUPLICATES_PICARD PICARD_MARKDUPLICATES
@@ -959,7 +963,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_md_chain
   name: Merged library MarkDuplicates index and stats
@@ -1050,7 +1054,7 @@ tasks:
       mkdir -p ${mlb_md_chain}
       bash -euo pipefail /tmp/.command1.sh && bash -euo pipefail /tmp/.command2.sh && bash -euo pipefail /tmp/.command3.sh && bash -euo pipefail /tmp/.command4.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_filter
   name: BAMTOOLS_FILTER
@@ -1118,7 +1122,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_name_sort
   name: MERGED_LIBRARY_FILTER_BAM SAMTOOLS_SORT
@@ -1165,7 +1169,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_orphans
   name: BAM_REMOVE_ORPHANS
@@ -1215,7 +1219,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_clean_chain
   name: Merged library clean BAM sort, index and stats
@@ -1332,7 +1336,7 @@ tasks:
       mkdir -p ${mlb_clean_chain}
       bash -euo pipefail /tmp/.command1.sh && bash -euo pipefail /tmp/.command2.sh && bash -euo pipefail /tmp/.command3.sh && bash -euo pipefail /tmp/.command4.sh && bash -euo pipefail /tmp/.command5.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_cmm
   name: MERGED_LIBRARY_PICARD_COLLECTMULTIPLEMETRICS
@@ -1394,7 +1398,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_genomecov
   name: MERGED_LIBRARY_BAM_TO_BIGWIG BEDTOOLS_GENOMECOV
@@ -1460,7 +1464,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_bigwig
   name: MERGED_LIBRARY_BAM_TO_BIGWIG UCSC_BEDGRAPHTOBIGWIG
@@ -1507,7 +1511,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_mat_scale
   name: DEEPTOOLS_COMPUTEMATRIX_SCALE_REGIONS
@@ -1558,7 +1562,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_mat_ref
   name: DEEPTOOLS_COMPUTEMATRIX_REFERENCE_POINT
@@ -1609,7 +1613,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_profile
   name: DEEPTOOLS_PLOTPROFILE
@@ -1654,7 +1658,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_heatmap
   name: DEEPTOOLS_PLOTHEATMAP
@@ -1699,7 +1703,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_fingerprint
   name: MERGED_LIBRARY_DEEPTOOLS_PLOTFINGERPRINT
@@ -1765,7 +1769,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_macs2
   name: MERGED_LIBRARY_CALL_ANNOTATE_PEAKS MACS2_CALLPEAK
@@ -1828,7 +1832,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_frip
   name: MERGED_LIBRARY_CALL_ANNOTATE_PEAKS FRIP_SCORE
@@ -1887,7 +1891,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_peaks_mqc
   name: MERGED_LIBRARY_CALL_ANNOTATE_PEAKS MULTIQC_CUSTOM_PEAKS
@@ -1944,7 +1948,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_homer
   name: MERGED_LIBRARY_CALL_ANNOTATE_PEAKS HOMER_ANNOTATEPEAKS
@@ -1996,7 +2000,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mlb_ataqv
   name: MERGED_LIBRARY_ATAQV_ATAQV
@@ -2078,7 +2082,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mlb_mkarv
   name: MERGED_LIBRARY_ATAQV_MKARV
@@ -2116,7 +2120,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mlb_macs2_qc
   name: MERGED_LIBRARY_CALL_ANNOTATE_PEAKS PLOT_MACS2_QC
@@ -2159,7 +2163,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mlb_homer_qc
   name: MERGED_LIBRARY_CALL_ANNOTATE_PEAKS PLOT_HOMER_ANNOTATEPEAKS
@@ -2207,7 +2211,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mlb_consensus
   name: MERGED_LIBRARY_CONSENSUS_PEAKS MACS2_CONSENSUS
@@ -2268,7 +2272,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mlb_cons_homer
   name: MERGED_LIBRARY_CONSENSUS_PEAKS HOMER_ANNOTATEPEAKS
@@ -2315,7 +2319,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mlb_counts
   name: MERGED_LIBRARY_CONSENSUS_PEAKS SUBREAD_FEATURECOUNTS
@@ -2380,7 +2384,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mlb_deseq2
   name: MERGED_LIBRARY_CONSENSUS_PEAKS DESEQ2_QC
@@ -2436,7 +2440,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_merge
   name: PICARD_MERGESAMFILES_REPLICATE
@@ -2490,7 +2494,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_markdup
   name: MERGED_REPLICATE_MARKDUPLICATES_PICARD PICARD_MARKDUPLICATES
@@ -2545,7 +2549,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_chain
   name: Merged replicate BAM index and stats
@@ -2636,7 +2640,7 @@ tasks:
       mkdir -p ${mrp_chain}
       bash -euo pipefail /tmp/.command1.sh && bash -euo pipefail /tmp/.command2.sh && bash -euo pipefail /tmp/.command3.sh && bash -euo pipefail /tmp/.command4.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_genomecov
   name: MERGED_REPLICATE_BAM_TO_BIGWIG BEDTOOLS_GENOMECOV
@@ -2701,7 +2705,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_bigwig
   name: MERGED_REPLICATE_BAM_TO_BIGWIG UCSC_BEDGRAPHTOBIGWIG
@@ -2748,7 +2752,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_macs2
   name: MERGED_REPLICATE_CALL_ANNOTATE_PEAKS MACS2_CALLPEAK
@@ -2811,7 +2815,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_frip
   name: MERGED_REPLICATE_CALL_ANNOTATE_PEAKS FRIP_SCORE
@@ -2863,7 +2867,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_peaks_mqc
   name: MERGED_REPLICATE_CALL_ANNOTATE_PEAKS MULTIQC_CUSTOM_PEAKS
@@ -2920,7 +2924,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: mrp_homer
   name: MERGED_REPLICATE_CALL_ANNOTATE_PEAKS HOMER_ANNOTATEPEAKS
@@ -2972,7 +2976,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mrp_macs2_qc
   name: MERGED_REPLICATE_CALL_ANNOTATE_PEAKS PLOT_MACS2_QC
@@ -3017,7 +3021,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mrp_homer_qc
   name: MERGED_REPLICATE_CALL_ANNOTATE_PEAKS PLOT_HOMER_ANNOTATEPEAKS
@@ -3067,7 +3071,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mrp_consensus
   name: MERGED_REPLICATE_CONSENSUS_PEAKS MACS2_CONSENSUS
@@ -3124,7 +3128,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mrp_cons_homer
   name: MERGED_REPLICATE_CONSENSUS_PEAKS HOMER_ANNOTATEPEAKS
@@ -3171,7 +3175,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mrp_counts
   name: MERGED_REPLICATE_CONSENSUS_PEAKS SUBREAD_FEATURECOUNTS
@@ -3242,7 +3246,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mrp_deseq2
   name: MERGED_REPLICATE_CONSENSUS_PEAKS DESEQ2_QC
@@ -3298,7 +3302,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: igv
   name: IGV
@@ -3381,7 +3385,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: multiqc
   name: MULTIQC
@@ -3547,7 +3551,7 @@ tasks:
       NF
       exec bash -euo pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 edges:
 - source: artifact-input_mirror
   source_output: input_mirror
