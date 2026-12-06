@@ -172,7 +172,7 @@ tasks:
     runtime:
       kind: command
       command: >-
-        if [ -n ${pdb_id} ];
+        if [ -n "${pdb_id}" ];
         then pdb --config '{"properties":{"pdb_code":"${pdb_id}","filter":["ATOM","HETATM"]}}' --output_pdb_path ${download_pdb};
         else cp ${structure} ${download_pdb}; fi
     target:
@@ -344,7 +344,7 @@ tasks:
         --out-config ${fpocket_select_config}
         --out-report ${pocket_report}
         --rank-by ${rank_by}
-        --residue-selection ${residue_selection}
+        --residue-selection=${residue_selection}
         --distance-threshold 10
     target:
       kind: local

@@ -157,7 +157,7 @@ tasks:
       kind: command
       command: >-
         R=${receptor} &&
-        if [ -n ${pdb_id} ]; then
+        if [ -n "${pdb_id}" ]; then
         curl -fL --retry 3 -o rcsb.pdb.part https://files.rcsb.org/download/${pdb_id}.pdb &&
         awk '/^ENDMDL/{exit} /^(ATOM|TER)/' rcsb.pdb.part > rcsb.pdb && R=rcsb.pdb; fi &&
         lacuna discover $$R

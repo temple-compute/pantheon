@@ -90,6 +90,13 @@ artifacts:
   value: MT
   pattern: '[A-Za-z0-9_.]*'
   description: --mito_name (empty keeps every chromosome)
+- id: blacklist
+  name: Blacklist BED
+  kind: string
+  path: params/blacklist.txt
+  value: ''
+  pattern: '[^"`$\\]*'
+  description: '--blacklist: BED file, absolute or relative to the nfcore folder (hg19: assets/blacklists/v1.0/hg19-blacklist.v1.bed). Empty: none'
 tasks:
 - kind: horus_task
   id: fetch_reference
@@ -119,7 +126,7 @@ tasks:
     kind: python_script
     script: scripts/stage_inputs.py
     python: python3
-    args: reference --fasta ${fasta_url} --gtf ${gtf_url} --mirror ${input_mirror} --out ${reference}
+    args: reference --fasta ${fasta_url} --gtf ${gtf_url} --mirror=${input_mirror} --out ${reference}
   target:
     kind: local
 - kind: horus_task
@@ -195,7 +202,7 @@ tasks:
     kind: python_script
     script: scripts/stage_inputs.py
     python: python3
-    args: reads --valid ${sheet_check}/samplesheet.valid.csv --samplesheet ${samplesheet} --mirror ${input_mirror} --reads ${reads} --runs ${runs}
+    args: reads --valid ${sheet_check}/samplesheet.valid.csv --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --runs ${runs}
   target:
     kind: local
 - kind: horus_task
@@ -352,7 +359,7 @@ tasks:
 - kind: horus_task
   id: include_bed
   name: GENOME_BLACKLIST_REGIONS
-  description: No --blacklist, so the include regions are every chromosome but mito_name.
+  description: 'The include regions: every chromosome but mito_name, minus the blacklist regions when --blacklist is set (--genome hg19 sets one).'
   inputs:
   - id: chrom_sizes
     name: Fasta index and chromosome sizes
@@ -362,6 +369,14 @@ tasks:
     name: Mitochondrial chromosome
     kind: string
     path: params/mito_name.txt
+  - id: blacklist
+    name: Blacklist BED
+    kind: string
+    path: params/blacklist.txt
+  - id: nfcore
+    name: nf-core/atacseq files
+    kind: folder
+    path: nfcore/
   outputs:
   - id: include_bed
     name: Include regions
@@ -382,7 +397,18 @@ tasks:
       rm -rf ${include_bed} && mkdir -p ${include_bed} && cd ${include_bed}
       sizes=$$(cd ${chrom_sizes} && ls *.sizes)
       ln -s ${chrom_sizes}/$$sizes $$sizes
+      bl=${blacklist}
+      if [ -n "$$bl" ]; then
+      case $$bl in /*) ;; *) bl=${nfcore}/$$bl ;; esac
+      b=$$(basename $$bl)
+      ln -s $$bl $$b
       if [ -n ${mito_name} ]; then
+      sortBed -i $$b -g $$sizes | complementBed -i stdin -g $$sizes | awk '$$1 !~ /${mito_name}/ {print $$0}' > $${sizes%%.*}.include_regions.bed
+      else
+      sortBed -i $$b -g $$sizes | complementBed -i stdin -g $$sizes  > $${sizes%%.*}.include_regions.bed
+      fi
+      rm $$b
+      elif [ -n ${mito_name} ]; then
       awk '{print $$1, '0' , $$2}' OFS='\t' $$sizes | awk '$$1 !~ /${mito_name}/ {print $$0}' > $${sizes%%.*}.include_regions.bed
       else
       awk '{print $$1, '0' , $$2}' OFS='\t' $$sizes  > $${sizes%%.*}.include_regions.bed
@@ -3587,6 +3613,14 @@ edges:
   source_output: mito_name
   target: include_bed
   target_input: mito_name
+- source: artifact-blacklist
+  source_output: blacklist
+  target: include_bed
+  target_input: blacklist
+- source: artifact-nfcore
+  source_output: nfcore
+  target: include_bed
+  target_input: nfcore
 - source: fetch_reference
   source_output: reference
   target: bwa_index

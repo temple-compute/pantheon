@@ -424,7 +424,7 @@ tasks:
       python: python3 # stdlib only
       args: >-
         samplesheet --metadata ${metadata} --fastq ${fastq} ${fastq_sra} --skip-fastq-download ${skip_fastq_download}
-        --nf-core-pipeline ${nf_core_pipeline} --strandedness ${nf_core_rnaseq_strandedness}
+        --nf-core-pipeline=${nf_core_pipeline} --strandedness ${nf_core_rnaseq_strandedness}
         --mapping-fields ${sample_mapping_fields} --out ${samplesheet}
     target: *target
 
