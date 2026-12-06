@@ -22,15 +22,17 @@ name: nf-core bacass
 # finds its inputs as <upstream>/*/<id>... From UNICYCLER on, the id is
 # <sample>-unicycler, as the pipeline sets meta.id.
 
-_target: &target
-  kind: local
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (the test profile caps processes at
+# 4 cpus / 15 GB). To run on this machine instead, set `node` to
+# `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
 
-# Run on a remote node instead: point every task at this anchor.
-# _target: &target
-#   kind: ssh
-#   host: bench-node.example.org
-#   username: ubuntu
-#   working_directory: /home/ubuntu/horus
+_target: &target
+  ref: node
 
 # Containers (.command.run docker lines); `user: host` runs them as the
 # calling user, as nf-core's `-u $(id -u):$(id -g)` does.

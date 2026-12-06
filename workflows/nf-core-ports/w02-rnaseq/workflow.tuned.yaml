@@ -8,6 +8,10 @@ capacity:
     cpus: 16
     memory_gb: 31
 max_concurrency: 16
+targets:
+  node:
+    kind: terraform
+    instance_type: m7i.xlarge
 artifacts:
 - id: samplesheet
   name: Samplesheet
@@ -151,7 +155,7 @@ tasks:
     python: python3
     args: reference --fasta ${fasta_url} --gtf ${gtf_url} --transcript_fasta ${transcript_fasta_url} --additional_fasta ${additional_fasta_url} --bbsplit_fasta_list ${bbsplit_fasta_list_url} --salmon_index ${salmon_index_url} --mirror=${input_mirror} --out ${reference}
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: stage_samples
   name: Split the samplesheet into samples
@@ -186,7 +190,7 @@ tasks:
     python: python3
     args: samples --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --samples ${samples} --multi-run ${multi_run}
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: add_fasta
   name: GUNZIP_ADDITIONAL_FASTA
@@ -234,7 +238,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: salmon_idx
   name: UNTAR_SALMON_INDEX
@@ -288,7 +292,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: gtf
   name: GUNZIP_GTF
@@ -336,7 +340,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: gtf_filtered
   name: CUSTOM_GTFFILTER
@@ -382,7 +386,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: genome
   name: CUSTOM_CATADDITIONALFASTA
@@ -436,7 +440,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: faidx
   name: SAMTOOLS_FAIDX
@@ -475,7 +479,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: gene_bed
   name: EAUTILS_GTF2BED
@@ -514,7 +518,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: bbsplit_idx
   name: PREPARE_GENOME_INDICES BBMAP_BBSPLIT
@@ -595,7 +599,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: star_idx
   name: STAR_GENOMEGENERATE
@@ -643,7 +647,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: cat_fastq
   name: CAT_FASTQ
@@ -691,7 +695,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: lint_raw
   name: FQ_LINT
@@ -746,7 +750,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: fastqc_raw
   name: FASTQC
@@ -819,7 +823,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: trimgalore
   name: TRIMGALORE
@@ -899,7 +903,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: filter_trimmed
   name: Filter samples by trimmed reads
@@ -938,7 +942,7 @@ tasks:
     python: python3
     args: trimmed --samples ${samples} --trimgalore ${trimgalore} --min-trimmed-reads ${min_trimmed_reads} --pass ${trim_pass} --auto ${auto_strand} --status ${trim_status}
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: lint_trimmed
   name: FQ_LINT_AFTER_TRIMMING
@@ -984,7 +988,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: bbsplit
   name: BBMAP_BBSPLIT
@@ -1078,7 +1082,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: lint_bbsplit
   name: FQ_LINT_AFTER_BBSPLIT
@@ -1124,7 +1128,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: fastqc_filtered
   name: FASTQC_FILTERED
@@ -1188,7 +1192,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: subsample
   name: FQ_SUBSAMPLE
@@ -1245,7 +1249,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: salmon_strand
   name: FASTQ_SUBSAMPLE_FQ_SALMON SALMON_QUANT
@@ -1312,7 +1316,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: set_strandedness
   name: Set strandedness
@@ -1351,7 +1355,7 @@ tasks:
     python: python3
     args: strandedness --samples ${trim_pass} --salmon ${salmon_strand} --stranded-threshold ${stranded_threshold} --unstranded-threshold ${unstranded_threshold} --out ${strand_pass}
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: star_align
   name: STAR_ALIGN
@@ -1428,7 +1432,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: salmon_quant
   name: QUANTIFY_PSEUDO_ALIGNMENT SALMON_QUANT
@@ -1500,7 +1504,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: salmon_bam
   name: QUANTIFY_BAM_SALMON SALMON_QUANT
@@ -1568,7 +1572,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: sort_chain
   name: SAMTOOLS sort, index and stats
@@ -1681,7 +1685,7 @@ tasks:
       mkdir -p ${sort_chain}
       bash -C -e -u -o pipefail /tmp/.command1.sh && bash -C -e -u -o pipefail /tmp/.command2.sh && bash -C -e -u -o pipefail /tmp/.command3.sh && bash -C -e -u -o pipefail /tmp/.command4.sh && bash -C -e -u -o pipefail /tmp/.command5.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: filter_mapped
   name: Filter samples by mapping rate
@@ -1728,7 +1732,7 @@ tasks:
     python: python3
     args: mapped --samples ${strand_pass} --star ${star_align} --min-mapped-reads ${min_mapped_reads} --status-header ${nfcore}/assets/sample_status_header.txt --pass ${map_pass} --stranded ${stranded_pass} --status ${map_status}
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: markdup
   name: PICARD_MARKDUPLICATES
@@ -1786,7 +1790,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: markdup_chain
   name: SAMTOOLS markdup index, stats and name sort
@@ -1899,7 +1903,7 @@ tasks:
       mkdir -p ${markdup_chain}
       bash -C -e -u -o pipefail /tmp/.command1.sh && bash -C -e -u -o pipefail /tmp/.command2.sh && bash -C -e -u -o pipefail /tmp/.command3.sh && bash -C -e -u -o pipefail /tmp/.command4.sh && bash -C -e -u -o pipefail /tmp/.command5.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: stringtie
   name: STRINGTIE_STRINGTIE
@@ -1957,7 +1961,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: cov_stranded
   name: BEDTOOLS_GENOMECOV forward and reverse
@@ -2024,7 +2028,7 @@ tasks:
       mkdir -p ${cov_stranded}
       bash -C -e -u -o pipefail /tmp/.command1.sh && bash -C -e -u -o pipefail /tmp/.command2.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: cov_both
   name: BEDTOOLS_GENOMECOV_COMBINED
@@ -2071,7 +2075,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: clip_stranded
   name: UCSC_BEDCLIP forward and reverse
@@ -2138,7 +2142,7 @@ tasks:
       mkdir -p ${clip_stranded}
       bash -C -e -u -o pipefail /tmp/.command1.sh && bash -C -e -u -o pipefail /tmp/.command2.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: clip_both
   name: BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_COMBINED UCSC_BEDCLIP
@@ -2189,7 +2193,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: bigwig_stranded
   name: UCSC_BEDGRAPHTOBIGWIG forward and reverse
@@ -2256,7 +2260,7 @@ tasks:
       mkdir -p ${bigwig_stranded}
       bash -C -e -u -o pipefail /tmp/.command1.sh && bash -C -e -u -o pipefail /tmp/.command2.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: bigwig_both
   name: BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_COMBINED UCSC_BEDGRAPHTOBIGWIG
@@ -2307,7 +2311,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: featurecounts
   name: SUBREAD_FEATURECOUNTS
@@ -2369,7 +2373,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: biotype
   name: CUSTOM_MULTIQCCUSTOMBIOTYPE
@@ -2419,7 +2423,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: qualimap
   name: QUALIMAP_RNASEQ
@@ -2478,7 +2482,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: dupradar
   name: DUPRADAR
@@ -2531,7 +2535,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_map
   id: rseqc
   name: RSeQC modules
@@ -2670,7 +2674,7 @@ tasks:
       mkdir -p ${rseqc}
       bash -C -e -u -o pipefail /tmp/.command1.sh && bash -C -e -u -o pipefail /tmp/.command2.sh && bash -C -e -u -o pipefail /tmp/.command3.sh && bash -C -e -u -o pipefail /tmp/.command4.sh && bash -C -e -u -o pipefail /tmp/.command5.sh && bash -C -e -u -o pipefail /tmp/.command6.sh && bash -C -e -u -o pipefail /tmp/.command7.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ss_tx2gene
   name: QUANTIFY_BAM_SALMON CUSTOM_TX2GENE
@@ -2715,7 +2719,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ss_tximport
   name: QUANTIFY_BAM_SALMON TXIMETA_TXIMPORT
@@ -2759,7 +2763,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ss_se_gene
   name: QUANTIFY_BAM_SALMON SE_GENE_UNIFIED
@@ -2810,7 +2814,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ss_se_tx
   name: QUANTIFY_BAM_SALMON SE_TRANSCRIPT_UNIFIED
@@ -2856,7 +2860,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ss_deseq2
   name: DESEQ2_QC_BAM_SALMON
@@ -2914,7 +2918,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ps_tx2gene
   name: QUANTIFY_PSEUDO_ALIGNMENT CUSTOM_TX2GENE
@@ -2959,7 +2963,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ps_tximport
   name: QUANTIFY_PSEUDO_ALIGNMENT TXIMETA_TXIMPORT
@@ -3003,7 +3007,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ps_se_gene
   name: QUANTIFY_PSEUDO_ALIGNMENT SE_GENE_UNIFIED
@@ -3054,7 +3058,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ps_se_tx
   name: QUANTIFY_PSEUDO_ALIGNMENT SE_TRANSCRIPT_UNIFIED
@@ -3100,7 +3104,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: ps_deseq2
   name: DESEQ2_QC_PSEUDO
@@ -3158,7 +3162,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: mqc_inputs
   name: Build MultiQC inputs
@@ -3237,7 +3241,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 - kind: horus_task
   id: multiqc
   name: MULTIQC
@@ -3388,7 +3392,7 @@ tasks:
       NF
       exec bash -C -e -u -o pipefail /tmp/.command.sh
   target:
-    kind: local
+    ref: node
 edges:
 - source: artifact-input_mirror
   source_output: input_mirror
