@@ -1,0 +1,555 @@
+kind: horus_workflow
+name: nf-core bacass chained
+
+# Native port of nf-core/bacass 2.7.0, the route `-profile test,docker` runs:
+# short-read assembly (--assembly_type short, --assembler unicycler) with
+# FastQC on raw and trimmed reads, fastp, Unicycler, QUAST over all
+# assemblies, BUSCO (bacteria_odb10), Prokka annotation (--fast) and the
+# pipeline's two-pass MultiQC with its assembly-metrics tables. Kraken2,
+# Kmerfinder and PycoQC are skipped by the test profile and left out.
+# Images, rendered command lines (ext.args from conf/modules.config) and
+# per-process cpus/memory are the executed ones; the test profile caps every
+# process at 4 cpus / 15 GB.
+#
+# Every command runs under `bash -C -e -u -o pipefail`, the pipeline's
+# process.shell: each command writes its script to /tmp/.command.sh and runs
+# that with bash, as .command.run does (fastp needs bash's process
+# substitution; wave images link /bin/sh to dash).
+#
+# Per-sample processes are horus_map stages over a folder of meta files (one
+# per sample, named by sample id, bash-sourceable: single_end). Map slots are
+# numbered, so every output file carries the sample id and a downstream stage
+# finds its inputs as <upstream>/*/<id>... From UNICYCLER on, the id is
+# <sample>-unicycler, as the pipeline sets meta.id.
+#
+# Chained variant of workflow.yaml: same commands and outputs, one item
+# space. fastp maps over the sample meta files and writes meta.env (sid,
+# single_end) into its slot; every later per-sample map sets `chain: true`
+# and iterates the previous map's output, so its clone for a sample starts as
+# soon as the upstream clone for that sample is done, not when the whole map
+# is. A body sources ${sample}/meta.env and reads the upstream slot
+# ${sample}/. FastQC on the raw reads stays a plain map; QUAST and MultiQC
+# are aggregators. Needs a runtime with map chaining (horus-runtime >= 0.9.0).
+
+_target: &target
+  kind: local
+
+# Run on a remote node instead: point every task at this anchor.
+# _target: &target
+#   kind: ssh
+#   host: bench-node.example.org
+#   username: ubuntu
+#   working_directory: /home/ubuntu/horus
+
+# Containers (.command.run docker lines); `user: host` runs them as the
+# calling user, as nf-core's `-u $(id -u):$(id -g)` does.
+_img:
+  coreutils: &coreutils {kind: docker, user: host, image: "community.wave.seqera.io/library/coreutils_grep_gzip_lbzip2_pruned:838ba80435a629f8"}
+  fastqc: &fastqc {kind: docker, user: host, image: "quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0"}
+  fastp: &fastp {kind: docker, user: host, image: "community.wave.seqera.io/library/fastp:1.0.1--c8b87fe62dcc103c"}
+  unicycler: &unicycler {kind: docker, user: host, image: "community.wave.seqera.io/library/unicycler:0.5.1--b9d21c454db1e56b"}
+  quast: &quast {kind: docker, user: host, image: "community.wave.seqera.io/library/quast:5.3.0--755a216045b6dbdd"}
+  busco: &busco {kind: docker, user: host, image: "community.wave.seqera.io/library/busco_sepp:f2dbc18a2f7a5b64"}
+  prokka: &prokka {kind: docker, user: host, image: "community.wave.seqera.io/library/prokka_openjdk:10546cadeef11472"}
+  multiqc: &multiqc {kind: docker, user: host, image: "quay.io/biocontainers/multiqc:1.19--pyhdfd78af_0"}
+
+# Labels after the test profile's resourceLimits (trace.txt cpus / memory).
+_res:
+  single: &single {cpus: 1, memory_gb: 6, walltime: "01:00:00"}
+  low: &low {cpus: 2, memory_gb: 12, walltime: "01:00:00"}
+  high: &high {cpus: 4, memory_gb: 15, walltime: "01:00:00"}
+
+# Artifacts, shared by the producing task's outputs and every consumer's inputs.
+_art:
+  - &a_samplesheet {id: samplesheet, name: Samplesheet, kind: file, path: examples/samplesheet.tsv}
+  - &a_mqc_config {id: multiqc_config, name: MultiQC config, kind: file, path: nfcore/assets/multiqc_config.yml}
+  - &a_mqc_csv {id: multiqc_to_custom_csv, name: Assembly metrics script, kind: file, path: nfcore/bin/multiqc_to_custom_csv.py}
+  - &a_mirror {id: input_mirror, name: Local input mirror, kind: string, path: params/input_mirror.txt}
+  - &a_prokka_args {id: prokka_args, name: Prokka arguments, kind: string, path: params/prokka_args.txt}
+  - &a_busco_lineage {id: busco_lineage, name: BUSCO lineage, kind: string, path: params/busco_lineage.txt}
+  - &a_reads {id: reads, name: Reads, kind: folder, path: work/reads/}
+  - &a_samples {id: samples, name: Samples, kind: folder, path: work/samples/}
+  - &a_fastqc_raw {id: fastqc_raw, name: FastQC raw, kind: folder, path: results/reads_qc/shortreads/fastqc/raw/}
+  - &a_fastp {id: fastp, name: fastp, kind: folder, path: results/reads_qc/shortreads/fastp/}
+  - &a_fastqc_trim {id: fastqc_trim, name: FastQC trimmed, kind: folder, path: results/reads_qc/shortreads/fastqc/trimmed/}
+  - &a_unicycler {id: unicycler, name: Unicycler assemblies, kind: folder, path: results/assembly/unicycler/}
+  - &a_quast {id: quast, name: QUAST, kind: folder, path: results/assembly_qc/quast/overall/}
+  - &a_busco {id: busco, name: BUSCO, kind: folder, path: results/assembly_qc/busco/}
+  - &a_scaffolds {id: scaffolds, name: Unzipped scaffolds, kind: folder, path: work/scaffolds/}
+  - &a_prokka {id: prokka, name: Prokka, kind: folder, path: results/annotation/prokka/}
+  - &a_multiqc {id: multiqc, name: MultiQC report, kind: folder, path: results/multiqc/}
+
+artifacts:
+  - <<: *a_samplesheet
+    description: >-
+      nf-core/bacass samplesheet (TSV: ID, R1, R2, LongFastQ, Fast5, GenomeSize;
+      NA for none). Reads may be URLs or paths relative to the samplesheet; rows
+      sharing an ID are runs of one sample. Default: the test profile samplesheet
+      (two paired-end samples, one of them in two runs).
+  - <<: *a_mqc_config
+    description: The pipeline's assets/multiqc_config.yml (MIT).
+  - <<: *a_mqc_csv
+    description: The pipeline's bin/multiqc_to_custom_csv.py (MIT), which builds the assembly-metrics tables.
+  - <<: *a_mirror
+    description: >-
+      Folder searched for each input file by name before downloading it (e.g. a
+      local copy of the test data). Empty downloads everything.
+    value: ""
+    pattern: '[^"`$\\]*'
+  - <<: *a_prokka_args
+    description: "--prokka_args (the test profile sets --fast)"
+    value: "--fast"
+    pattern: '[^"`$\\]*'
+  - <<: *a_busco_lineage
+    description: "--busco_lineage, downloaded by BUSCO at run time"
+    value: "bacteria_odb10"
+    pattern: '[A-Za-z0-9_.-]+'
+
+tasks:
+  # ---------------------------------------------------------------- inputs
+  - kind: horus_task
+    id: stage_samples
+    name: Split the samplesheet into samples
+    description: Fetches each sample's reads and writes one meta file per sample; runs of one sample are concatenated as CAT_FASTQ does.
+    inputs: [*a_samplesheet, *a_mirror]
+    outputs: [*a_reads, *a_samples]
+    executor: {kind: shell}
+    runtime:
+      kind: python_script
+      script: scripts/stage_samples.py
+      python: python3 # stdlib only
+      args: --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --samples ${samples}
+    target: *target
+
+  # ---------------------------------------------------------------- read QC
+  # FASTQC: reads are linked as <id>_1.gz / <id>_2.gz (<id>.gz single-end),
+  # as the module does, so report names match. --memory is task memory (MB)
+  # over threads, clamped to FastQC's 100-10000 range.
+  - kind: horus_map
+    id: fastqc_raw
+    name: FASTQC_RAW
+    over: {input_id: samples, as: sample}
+    max_concurrency: 16
+    inputs: [*a_samples, *a_reads]
+    outputs: [*a_fastqc_raw]
+    resources: *low
+    executor: *fastqc
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        id=$$(basename ${sample}); . ${sample}
+        rm -rf ${fastqc_raw} && mkdir -p ${fastqc_raw} && cd ${fastqc_raw}
+        set -- $$(sed "s#^#${reads}/$$id/#" ${reads}/$$id/reads.txt)
+        pairs=""; names=""; i=0
+        for f in "$$@"; do
+            i=$$((i + 1))
+            if [ $$# -eq 1 ]; then new=$${id}.$${f##*.}; else new=$${id}_$$i.$${f##*.}; fi
+            pairs="$$pairs $$f $$new"; names="$$names $$new"
+        done
+        mem=$$(( ${task.resources.memory_gb} * 1024 / ${task.resources.cpus} ))
+        [ $$mem -gt 10000 ] && mem=10000
+        [ $$mem -lt 100 ] && mem=100
+        printf "%s %s\n" $$pairs | while read old_name new_name; do
+            [ -f "$${new_name}" ] || ln -s $$old_name $$new_name
+        done
+
+        fastqc \
+            --quiet \
+            --threads ${task.resources.cpus} \
+            --memory $$mem \
+            $${names# }
+        # Java's user.home is "?" for a uid without a passwd entry
+        rm -rf $$names '?'
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: fastp
+    name: FASTP
+    over: {input_id: samples, as: sample}
+    max_concurrency: 16
+    inputs: [*a_samples, *a_reads]
+    outputs: [*a_fastp]
+    resources: *high
+    executor: *fastp
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        id=$$(basename ${sample}); . ${sample}
+        rm -rf ${fastp} && mkdir -p ${fastp} && cd ${fastp}
+        { echo sid=$$id; cat ${sample}; } > meta.env
+        set -- $$(sed "s#^#${reads}/$$id/#" ${reads}/$$id/reads.txt)
+        if [ $$single_end = true ]; then
+        [ ! -f  $${id}.fastq.gz ] && ln -sf $$1 $${id}.fastq.gz
+        cat $${id}.fastq.gz \
+        | fastp \
+            --stdin \
+            --stdout \
+            --in1 $${id}.fastq.gz \
+            --thread ${task.resources.cpus} \
+            --json $${id}.fastp.json \
+            --html $${id}.fastp.html \
+             \
+             \
+             \
+             \
+            2>| >(tee $${id}.fastp.log >&2) \
+        | gzip -c > $${id}.fastp.fastq.gz
+        rm $${id}.fastq.gz
+        else
+        [ ! -f  $${id}_R1.fastq.gz ] && ln -sf $$1 $${id}_R1.fastq.gz
+        [ ! -f  $${id}_R2.fastq.gz ] && ln -sf $$2 $${id}_R2.fastq.gz
+        fastp \
+            --in1 $${id}_R1.fastq.gz \
+            --in2 $${id}_R2.fastq.gz \
+            --out1 $${id}_R1.fastp.fastq.gz \
+            --out2 $${id}_R2.fastp.fastq.gz \
+            --json $${id}.fastp.json \
+            --html $${id}.fastp.html \
+             \
+             \
+             \
+            --thread ${task.resources.cpus} \
+            --detect_adapter_for_pe \
+             \
+            2>| >(tee $${id}.fastp.log >&2)
+        rm $${id}_R1.fastq.gz $${id}_R2.fastq.gz
+        fi
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: fastqc_trim
+    name: FASTQC_TRIM
+    over: {input_id: fastp, as: sample}
+    chain: true
+    max_concurrency: 16
+    inputs: [*a_fastp]
+    outputs: [*a_fastqc_trim]
+    resources: *low
+    executor: *fastqc
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env; id=$$sid
+        rm -rf ${fastqc_trim} && mkdir -p ${fastqc_trim} && cd ${fastqc_trim}
+        if [ $$single_end = true ]; then
+        set -- ${sample}/$${id}.fastp.fastq.gz; names=$${id}.gz
+        ln -s $$1 $${id}.gz
+        else
+        set -- ${sample}/$${id}_R1.fastp.fastq.gz ${sample}/$${id}_R2.fastp.fastq.gz; names="$${id}_1.gz $${id}_2.gz"
+        ln -s $$1 $${id}_1.gz; ln -s $$2 $${id}_2.gz
+        fi
+        mem=$$(( ${task.resources.memory_gb} * 1024 / ${task.resources.cpus} ))
+        [ $$mem -gt 10000 ] && mem=10000
+        [ $$mem -lt 100 ] && mem=100
+
+        fastqc \
+            --quiet \
+            --threads ${task.resources.cpus} \
+            --memory $$mem \
+            $$names
+        rm -rf $$names '?'
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  # ---------------------------------------------------------------- assembly
+  - kind: horus_map
+    id: unicycler
+    name: UNICYCLER
+    over: {input_id: fastp, as: sample}
+    chain: true
+    max_concurrency: 16
+    inputs: [*a_fastp]
+    outputs: [*a_unicycler]
+    resources: *high
+    executor: *unicycler
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env; id=$${sid}-unicycler
+        rm -rf ${unicycler} && mkdir -p ${unicycler} && cd ${unicycler} && cp ${sample}/meta.env .
+        if [ $$single_end = true ]; then
+        ln -s ${sample}/$${sid}.fastp.fastq.gz .
+        short="-s $${sid}.fastp.fastq.gz"
+        else
+        ln -s ${sample}/$${sid}_R1.fastp.fastq.gz ${sample}/$${sid}_R2.fastp.fastq.gz .
+        short="-1 $${sid}_R1.fastp.fastq.gz -2 $${sid}_R2.fastp.fastq.gz"
+        fi
+        unicycler \
+            --threads ${task.resources.cpus} \
+             \
+            $$short \
+             \
+            --out ./
+
+        mv assembly.fasta $${id}.scaffolds.fa
+        gzip -n $${id}.scaffolds.fa
+        mv assembly.gfa $${id}.assembly.gfa
+        gzip -n $${id}.assembly.gfa
+        mv unicycler.log $${id}.unicycler.log
+        # Unicycler's intermediate graphs are not module outputs, so nf-core does not publish them
+        rm -f $${sid}*.fastp.fastq.gz [0-9][0-9][0-9]_*.gfa
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  # ---------------------------------------------------------------- assembly QC
+  # One QUAST over every assembly (prefix "report"); assemblies in sample
+  # order (Nextflow passes them in completion order). QUAST_BYSAMPLE runs only
+  # for samples with several assemblers, which one assembler never gives.
+  - kind: horus_task
+    id: quast
+    name: QUAST
+    inputs: [*a_unicycler]
+    outputs: [*a_quast]
+    resources: *high
+    executor: *quast
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${quast} && mkdir -p ${quast} && cd ${quast}
+        set -- $$(cd ${unicycler} && ls */*.scaffolds.fa.gz | sort -t/ -k2)
+        for f in "$$@"; do ln -s ${unicycler}/$$f .; done
+        quast.py \
+            --output-dir report \
+             \
+             \
+            --threads ${task.resources.cpus} \
+             \
+            $$(for f in "$$@"; do basename $$f; done | tr '\n' ' ')
+
+        for f in "$$@"; do rm $$(basename $$f); done
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: busco
+    name: BUSCO_BUSCO
+    over: {input_id: unicycler, as: sample}
+    chain: true
+    max_concurrency: 16
+    inputs: [*a_unicycler, *a_busco_lineage]
+    outputs: [*a_busco]
+    resources: *high
+    executor: *busco
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env; id=$${sid}-unicycler; prefix=$${id}-${busco_lineage}
+        rm -rf ${busco} && mkdir -p ${busco}/tmp_input && cd ${busco}
+        ln -s ${sample}/$${id}.scaffolds.fa.gz tmp_input/
+        # Fix Augustus for Apptainer
+        ENV_AUGUSTUS=/opt/conda/etc/conda/activate.d/augustus.sh
+        set +u
+        if [ -z "$${AUGUSTUS_CONFIG_PATH}" ] && [ -f "$${ENV_AUGUSTUS}" ]; then
+            source "$${ENV_AUGUSTUS}"
+        fi
+        set -u
+
+        # If the augustus config directory is not writable, then copy to writeable area
+        if [ ! -w "$${AUGUSTUS_CONFIG_PATH}" ]; then
+            # Create writable tmp directory for augustus
+            AUG_CONF_DIR=$$( mktemp -d -p $$PWD )
+            cp -r $$AUGUSTUS_CONFIG_PATH/* $$AUG_CONF_DIR
+            export AUGUSTUS_CONFIG_PATH=$$AUG_CONF_DIR
+            echo "New AUGUSTUS_CONFIG_PATH=$${AUGUSTUS_CONFIG_PATH}"
+        fi
+
+        # Ensure the input is uncompressed
+        INPUT_SEQS=input_seqs
+        mkdir "$$INPUT_SEQS"
+        cd "$$INPUT_SEQS"
+        for FASTA in ../tmp_input/*; do
+            if [ "$${FASTA##*.}" == 'gz' ]; then
+                gzip -cdf "$$FASTA" > $$( basename "$$FASTA" .gz )
+            else
+                ln -s "$$FASTA" .
+            fi
+        done
+        cd ..
+
+        busco \
+            --cpu ${task.resources.cpus} \
+            --in "$$INPUT_SEQS" \
+            --out $${prefix}-busco \
+            --mode genome \
+            --lineage_dataset ${busco_lineage} \
+             \
+             \
+
+
+        # clean up
+        rm -rf "$$INPUT_SEQS"
+
+        # find and remove broken symlinks from the cleanup
+        find . -xtype l -delete
+
+        # Move files to avoid staging/publishing issues
+        mv $${prefix}-busco/batch_summary.txt $${prefix}-busco.batch_summary.txt
+        mv $${prefix}-busco/*/short_summary.*.{json,txt} . || echo "Short summaries were not available: No genes were found."
+        mv $${prefix}-busco/logs/busco.log $${prefix}-busco.log
+        # Not published by nf-core: the lineage download and the writable Augustus config copy (~170 MB)
+        rm -rf tmp_input busco_downloads tmp.*
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  # ---------------------------------------------------------------- annotation
+  # GUNZIP: the scaffolds are gzipped, so the pipeline unzips them for Prokka.
+  - kind: horus_map
+    id: gunzip
+    name: GUNZIP
+    over: {input_id: unicycler, as: sample}
+    chain: true
+    max_concurrency: 16
+    inputs: [*a_unicycler]
+    outputs: [*a_scaffolds]
+    resources: *single
+    executor: *coreutils
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env; id=$${sid}-unicycler
+        rm -rf ${scaffolds} && mkdir -p ${scaffolds} && cd ${scaffolds} && cp ${sample}/meta.env .
+        ln -s ${sample}/$${id}.scaffolds.fa.gz .
+        # Not calling gunzip itself because it creates files
+        # with the original group ownership rather than the
+        # default one for that user / the work directory
+        gzip \
+            -cd \
+             \
+            $${id}.scaffolds.fa.gz \
+            > $${id}.scaffolds.fa
+        rm $${id}.scaffolds.fa.gz
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: prokka
+    name: PROKKA
+    over: {input_id: scaffolds, as: sample}
+    chain: true
+    max_concurrency: 16
+    inputs: [*a_scaffolds, *a_prokka_args]
+    outputs: [*a_prokka]
+    resources: *low
+    executor: *prokka
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env; id=$${sid}-unicycler
+        rm -rf ${prokka} && mkdir -p ${prokka} && cd ${prokka}
+        ln -s ${sample}/$${id}.scaffolds.fa .
+        args=${prokka_args}
+
+        prokka \
+            $$args \
+            --cpus ${task.resources.cpus} \
+            --prefix $${id} \
+             \
+             \
+            $${id}.scaffolds.fa
+
+        rm $${id}.scaffolds.fa
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  # ---------------------------------------------------------------- MultiQC
+  # CUSTOM_MULTIQC: inputs staged under the dir names multiqc_config.yml's
+  # path_filters expect (Nextflow stages only the non-empty ones), MultiQC once, the assembly-metrics tables, then
+  # MultiQC again without general stats. Software versions, workflow summary
+  # and methods come from Nextflow run metadata and are left out.
+  - kind: horus_task
+    id: multiqc
+    name: CUSTOM_MULTIQC
+    inputs: [*a_mqc_config, *a_mqc_csv, *a_fastqc_raw, *a_fastqc_trim, *a_fastp, *a_quast, *a_busco, *a_prokka]
+    outputs: [*a_multiqc]
+    resources: *high
+    executor: *multiqc
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${multiqc} && mkdir -p ${multiqc} && cd ${multiqc}
+        mkdir fastqc fastqc_trim fastp quast busco prokka
+        ln -s ${multiqc_config} multiqc_config.yaml
+        ln -s ${fastqc_raw}/*/*_fastqc.zip fastqc/
+        ln -s ${fastqc_trim}/*/*_fastqc.zip fastqc_trim/
+        ln -s ${fastp}/*/*.fastp.json fastp/
+        ln -s ${quast}/report quast/
+        ln -s ${busco}/*/short_summary.*.txt busco/
+        ln -s ${prokka}/*/*/*.txt prokka/
+        custom_config_args=""
+
+        ## Run MultiQC once to parse tool logs
+        multiqc -f -k yaml $$custom_config_args .
+
+        ## Collect additional files to be included in the report
+        if [ -d extra/ ] && compgen -G "extra/*" > /dev/null; then
+            cp extra/* multiqc_data/
+        fi
+
+        ## Create custom summary tables from parsed MultiQC data.
+        python ${multiqc_to_custom_csv} --assembly_type short
+
+        ## Replace the sparse built-in General Stats table when custom summary tables are available.
+        if compgen -G "summary_*_assembly_metrics_mqc.yaml" > /dev/null; then
+            printf "%s\n" "exclude_modules:" "  - general_stats" > multiqc_kmerfinder_config.yaml
+            custom_config_args="$$custom_config_args --config multiqc_kmerfinder_config.yaml"
+        fi
+
+        ## Run multiqc a second time
+        multiqc -f -k yaml $$custom_config_args .
+        # The *_mqc.yaml tables and the second-pass config are not module outputs, so nf-core does not publish them
+        rm -r multiqc_config.yaml fastqc fastqc_trim fastp quast busco prokka summary_*_mqc.yaml multiqc_kmerfinder_config.yaml
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+edges:
+  # inputs
+  - {source: artifact-samplesheet, source_output: samplesheet, target: stage_samples, target_input: samplesheet}
+  - {source: artifact-input_mirror, source_output: input_mirror, target: stage_samples, target_input: input_mirror}
+  # read QC
+  - {source: stage_samples, source_output: samples, target: fastqc_raw, target_input: samples}
+  - {source: stage_samples, source_output: reads, target: fastqc_raw, target_input: reads}
+  - {source: stage_samples, source_output: samples, target: fastp, target_input: samples}
+  - {source: stage_samples, source_output: reads, target: fastp, target_input: reads}
+  - {source: fastp, source_output: fastp, target: fastqc_trim, target_input: fastp}
+  # assembly
+  - {source: fastp, source_output: fastp, target: unicycler, target_input: fastp}
+  - {source: unicycler, source_output: unicycler, target: quast, target_input: unicycler}
+  - {source: unicycler, source_output: unicycler, target: busco, target_input: unicycler}
+  - {source: artifact-busco_lineage, source_output: busco_lineage, target: busco, target_input: busco_lineage}
+  # annotation
+  - {source: unicycler, source_output: unicycler, target: gunzip, target_input: unicycler}
+  - {source: gunzip, source_output: scaffolds, target: prokka, target_input: scaffolds}
+  - {source: artifact-prokka_args, source_output: prokka_args, target: prokka, target_input: prokka_args}
+  # multiqc
+  - {source: artifact-multiqc_config, source_output: multiqc_config, target: multiqc, target_input: multiqc_config}
+  - {source: artifact-multiqc_to_custom_csv, source_output: multiqc_to_custom_csv, target: multiqc, target_input: multiqc_to_custom_csv}
+  - {source: fastqc_raw, source_output: fastqc_raw, target: multiqc, target_input: fastqc_raw}
+  - {source: fastqc_trim, source_output: fastqc_trim, target: multiqc, target_input: fastqc_trim}
+  - {source: fastp, source_output: fastp, target: multiqc, target_input: fastp}
+  - {source: quast, source_output: quast, target: multiqc, target_input: quast}
+  - {source: busco, source_output: busco, target: multiqc, target_input: busco}
+  - {source: prokka, source_output: prokka, target: multiqc, target_input: prokka}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

@@ -59,6 +59,7 @@
  "workflows/nf-core-ports/w10-viralrecon": {"text": ["W-57 · NF-CORE", "nf-core/viralrecon", "SARS-CoV-2 amplicons", "iVar · SPAdes · Pangolin · Nextclade"], "logo": "nf-core", "photo": "photo-1583324113626-70df0f4deaab"},
  "workflows/nf-core-ports/w11-taxprofiler": {"text": ["W-58 · NF-CORE", "nf-core/taxprofiler", "Metagenomic profiling", "Kraken2 · MetaPhlAn · Kaiju · taxpasta"], "logo": "nf-core", "photo": "photo-1707079918041-2f7ae196b5eb"},
  "workflows/nf-core-ports/w12-methylseq": {"text": ["W-59 · NF-CORE", "nf-core/methylseq", "Bisulfite methylation", "TrimGalore · Bismark · samtools · MultiQC"], "logo": "nf-core", "photo": "photo-1758092922270-05163495a197"},
+ "workflows/nf-core-ports/w13-bacass": {"text": ["W-68 · NF-CORE", "nf-core/bacass", "Bacterial assembly", "fastp · Unicycler · QUAST · BUSCO · Prokka"], "logo": "nf-core", "photo": "photo-1760861715390-d85bd4eb617e"},
  "workflows/omics/w01-engin-strain-to-scale": {"text": ["W-42 · OMICS", "Engin", "Strain-to-Scale", "Host · route · next runs"], "photo": "photo-1623986854615-85baba27dfb6"},
  "workflows/omsf/w01-openfe-rbfe-tyk2": {"text": ["W-37 · OMSF", "Relative Binding", "Free Energies", "OpenFE"], "logo": "own", "photo": "photo-1693919653649-27492e78899d"},
  "workflows/omsf/w02-openadmet-cyp3a4": {"text": ["W-38 · OMSF", "CYP3A4 Inhibition", "Models", "OpenADMET"], "logo": "own", "photo": "photo-1649073586428-e288125d930a"},
