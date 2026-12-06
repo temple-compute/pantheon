@@ -785,6 +785,10 @@ def main() -> None:
 
     names = {o: o.replace("_", " ") for o in out_paths}
     header = HEADER_FULL if full else HEADER
+    if not (full or a.chained):
+        # The published entry point runs on one managed node; the variants keep `local`.
+        assert header.count(LOCAL_TARGET) == 1, "HEADER changed: update LOCAL_TARGET"
+        header = header.replace(LOCAL_TARGET, NODE_TARGET)
     name = "name: nf-core ampliseq test_full" if full else "name: nf-core ampliseq"
     out = [(header.replace(name + "\n", name + " chained\n" + (CHAINED_FULL if full else CHAINED)) if a.chained else header).rstrip()]
     out.append("_img:")
@@ -860,6 +864,29 @@ CHAINED = """
 # ancombc_asv, ancombc2_asv) set `chain: true`, so each item starts as soon
 # as its own upstream slot is done, as Nextflow channels do. Needs
 # horus-runtime >= 0.9.0.
+"""
+
+LOCAL_TARGET = """_target: &target
+  kind: local
+
+# Run on a remote node instead: point every task at this anchor.
+# _target: &target
+#   kind: ssh
+#   host: bench-node.example.org
+#   username: ubuntu
+#   working_directory: /home/ubuntu/horus
+"""
+
+NODE_TARGET = """# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 15 GB, the test profile's cap). To run on this machine instead,
+# set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_target: &target
+  ref: node
 """
 
 HEADER_FULL = HEADER.replace("name: nf-core ampliseq\n", "name: nf-core ampliseq test_full\n").replace("""# Native port of nf-core/ampliseq 3.1.0, the route `-profile test,docker`
