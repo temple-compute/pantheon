@@ -6,7 +6,7 @@ ATAC-seq alignment, peak calling and QC: a native port of nf-core/atacseq 2.1.2.
 
 ## Overview
 
-Runs the route `nextflow run nf-core/atacseq -r 2.1.2 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: FastQC and TrimGalore, BWA, Picard library and replicate merging and MarkDuplicates, BAM filtering, deepTools, MACS2 broad peaks, HOMER annotation, consensus peaks with featureCounts and DESeq2 QC, ataqv, an IGV session and MultiQC. Per-run, per-library and per-replicate steps are `horus_map` stages over lists of meta files. The pipeline's grouping of runs into libraries and libraries into replicate groups, and its minimum trimmed reads filter, run as a decision task, so other samplesheets work too. The workflow has 73 tasks (47 maps).
+Runs the route `nextflow run nf-core/atacseq -r 2.1.2 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: FastQC and TrimGalore, BWA, Picard library and replicate merging and MarkDuplicates, BAM filtering, deepTools, MACS2 broad peaks, HOMER annotation, consensus peaks with featureCounts and DESeq2 QC, ataqv, an IGV session and MultiQC. Per-run, per-library and per-replicate steps are `horus_map` stages over lists of meta files. The pipeline's grouping of runs into libraries and libraries into replicate groups, and its minimum trimmed reads filter, run as a decision task, so other samplesheets work too. The workflow has 73 tasks (47 maps). Every task runs on one managed m7i.large node (2 vCPU, 8 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Variants
 

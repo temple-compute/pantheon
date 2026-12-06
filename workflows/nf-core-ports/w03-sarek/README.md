@@ -6,7 +6,7 @@ Germline variant calling from paired FASTQ: a native port of nf-core/sarek 3.12.
 
 ## Overview
 
-Runs the route `nextflow run nf-core/sarek -r 3.12.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: interval preparation, BWA index, FastQC and bwa mem per lane, GATK MarkDuplicates, base quality recalibration, mosdepth and samtools stats on both CRAMs, Strelka germline calling, bcftools stats, vcftools and MultiQC. Per-lane steps map over lane meta files and per-sample steps over sample meta files, so samplesheets with more samples and lanes work too. The samplesheet split builds sarek's read group (flowcell from the FASTQ header). The workflow has 22 tasks (14 maps).
+Runs the route `nextflow run nf-core/sarek -r 3.12.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: interval preparation, BWA index, FastQC and bwa mem per lane, GATK MarkDuplicates, base quality recalibration, mosdepth and samtools stats on both CRAMs, Strelka germline calling, bcftools stats, vcftools and MultiQC. Per-lane steps map over lane meta files and per-sample steps over sample meta files, so samplesheets with more samples and lanes work too. The samplesheet split builds sarek's read group (flowcell from the FASTQ header). The workflow has 22 tasks (14 maps). Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Pipeline
 
