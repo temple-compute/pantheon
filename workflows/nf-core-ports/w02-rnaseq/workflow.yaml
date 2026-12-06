@@ -216,7 +216,7 @@ tasks:
       args: >-
         reference --fasta ${fasta_url} --gtf ${gtf_url} --transcript_fasta ${transcript_fasta_url}
         --additional_fasta ${additional_fasta_url} --bbsplit_fasta_list ${bbsplit_fasta_list_url}
-        --salmon_index ${salmon_index_url} --mirror ${input_mirror} --out ${reference}
+        --salmon_index ${salmon_index_url} --mirror=${input_mirror} --out ${reference}
     target: *target
 
   - kind: horus_task
@@ -230,7 +230,7 @@ tasks:
       kind: python_script
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
-      args: samples --samplesheet ${samplesheet} --mirror ${input_mirror} --reads ${reads} --samples ${samples} --multi-run ${multi_run}
+      args: samples --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --samples ${samples} --multi-run ${multi_run}
     target: *target
 
   # ---------------------------------------------------------------- genome

@@ -225,7 +225,7 @@ tasks:
       args: >-
         reference --fasta ${fasta_url} --gff ${gff_url} --primer_bed ${primer_bed_url}
         --kraken2_db ${kraken2_db_url} --nextclade_dataset ${nextclade_dataset_url}
-        --mirror ${input_mirror} --out ${reference}
+        --mirror=${input_mirror} --out ${reference}
     target: *target
 
   - kind: horus_task
@@ -239,7 +239,7 @@ tasks:
       kind: python_script
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
-      args: samples --samplesheet ${samplesheet} --mirror ${input_mirror} --reads ${reads} --samples ${samples}
+      args: samples --samplesheet ${samplesheet} --mirror=${input_mirror} --reads ${reads} --samples ${samples}
     target: *target
 
   # ---------------------------------------------------------------- genome

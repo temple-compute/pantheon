@@ -190,7 +190,7 @@ tasks:
       kind: python_script
       script: scripts/stage_inputs.py
       python: python3 # stdlib only
-      args: --samplesheet ${samplesheet} --metadata ${metadata_url} --ref ${dada_ref_urls} --ref ${qiime_ref_urls} --mirror ${input_mirror} --reads ${reads} --samples ${samples} --runs ${runs} --directions ${directions} --reference ${reference}
+      args: --samplesheet ${samplesheet} --metadata ${metadata_url} --ref ${dada_ref_urls} --ref ${qiime_ref_urls} --mirror=${input_mirror} --reads ${reads} --samples ${samples} --runs ${runs} --directions ${directions} --reference ${reference}
     target: *target
 
   - kind: horus_task
