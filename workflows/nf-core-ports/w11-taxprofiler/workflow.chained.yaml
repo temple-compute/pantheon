@@ -45,15 +45,16 @@ capacity:
     memory_gb: 31
 max_concurrency: 36
 
-_target: &target
-  kind: local
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 15 GB, the test profile's cap). To run on this machine instead,
+# set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
 
-# Run on a remote node instead: point every task at this anchor.
-# _target: &target
-#   kind: ssh
-#   host: bench-node.example.org
-#   username: ubuntu
-#   working_directory: /home/ubuntu/horus
+_target: &target
+  ref: node
 
 # Containers (.command.run docker lines); `user: host` runs them as the
 # calling user, as nf-core's `-u $(id -u):$(id -g)` does.
@@ -550,8 +551,19 @@ tasks:
         rm -rf ${bbduk} && mkdir -p ${bbduk} && cd ${bbduk}
         cp ${up}/*.job .
         ln -s $${fastp_reads[0]} .
+        # BBTools start Java with -Xms equal to -Xmx, so the whole heap is committed up
+        # front: size it from what this container can really get (its cgroup limit and
+        # the host's RAM), not only from the request. Same value as Nextflow when the
+        # host has the requested memory.
+        mem=$$(( ${task.resources.memory_gb} * 1024 ))
+        for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+            l=$$(cat $$f 2>/dev/null || true)
+            if [ -n "$$l" ] && [ "$$l" -eq "$$l" ] 2>/dev/null && [ $$(( l / 1048576 )) -lt $$mem ]; then mem=$$(( l / 1048576 )); fi
+        done
+        host=$$(awk '/^MemTotal:/ {print int($$2 / 1024)}' /proc/meminfo)
+        if [ "$$host" -lt $$mem ]; then mem=$$host; fi
         bbduk.sh \
-            -Xmx${task.resources.memory_gb}g \
+            -Xmx$${mem}m \
             in=$$(basename $${fastp_reads[0]}) \
             out=$${prefix}.fastq.gz \
             threads=${task.resources.cpus} \
