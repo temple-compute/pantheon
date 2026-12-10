@@ -6,7 +6,7 @@ Public sequencing reads and their metadata from SRA, ENA, DDBJ and GEO ids: a na
 
 ## Overview
 
-Runs the nf-core/fetchngs pipeline as a Horus workflow, with the same containers, command lines and per-process cpus/memory as `nextflow run nf-core/fetchngs -r 1.13.0 -profile test,docker`. Each id is resolved to its runs through the ENA and NCBI APIs. Runs with ENA FTP links are downloaded with wget and checked against their md5. Runs without them go through sra-tools (prefetch, then fasterq-dump). The workflow then writes a samplesheet for downstream nf-core pipelines and a MultiQC sample-name mapping. Per-id and per-run steps are `horus_map` stages; the pipeline's Groovy steps are `scripts/fetchngs.py`. The workflow has 10 tasks.
+Runs the nf-core/fetchngs pipeline as a Horus workflow, with the same containers, command lines and per-process cpus/memory as `nextflow run nf-core/fetchngs -r 1.13.0 -profile test,docker`. Each id is resolved to its runs through the ENA and NCBI APIs. Runs with ENA FTP links are downloaded with wget and checked against their md5. Runs without them go through sra-tools (prefetch, then fasterq-dump). The workflow then writes a samplesheet for downstream nf-core pipelines and a MultiQC sample-name mapping. Per-id and per-run steps are `horus_map` stages; the pipeline's Groovy steps are `scripts/fetchngs.py`. The workflow has 10 tasks. Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Variants
 
