@@ -2,7 +2,7 @@
 
 Train and cross-validate OpenADMET models on CYP3A4 IC50 data in parallel, compare them statistically, and predict new compounds with the best one.
 
-![Domain: OMSF](https://img.shields.io/badge/domain-omsf-blue)
+![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)
 
 ## Overview
 
