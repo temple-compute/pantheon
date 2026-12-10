@@ -1,0 +1,425 @@
+kind: horus_workflow
+name: phac-nml speciesabundance chained
+
+# Native port of phac-nml/speciesabundance 2.3.0, the route
+# `nextflow run phac-nml/speciesabundance -r 2.3.0 -profile test,docker` runs:
+# FASTP_TRIM, KRAKEN2, BRACKEN, ADJUST_BRACKEN, TOP_N, BRACKEN2KRONA and KRONA
+# per sample, then FAILURE_CHECK and CSVTK_CONCAT over all samples. Images,
+# rendered command lines and resources are the executed ones; the test
+# profile caps every process at 1 cpu, 2 GB and 1 h.
+#
+# FASTP_TRIM, KRAKEN2 and BRACKEN use errorStrategy 'ignore' upstream: a
+# sample that fails there drops out and is listed in failures_report.csv.
+# Here those three maps set `on_item_failure: drop`, and failure_check lists
+# each sample missing from their outputs, in the pipeline's order.
+#
+# Every per-sample slot carries the sample's meta.env (id, irida_id,
+# single_end). Every command writes its script to /tmp/.command.sh and runs
+# it with `bash -euo pipefail`, the pipeline's shell.
+# Chained variant of workflow.yaml: every map after fastp sets `chain: true`,
+# so each sample moves on as soon as its own step is done, as Nextflow
+# channels do. Same commands, same outputs. Tested with horus-runtime 2026.12.4.
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB), the smallest type
+# it offers, fits the largest request (1 cpu / 2 GB). To run on this machine
+# instead, set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
+_target: &target
+  ref: node
+
+# Containers (.command.run docker lines); `user: host` runs them as the
+# calling user, as Nextflow's `-u $(id -u):$(id -g)` does.
+_img:
+  fastp: &fastp {kind: docker, user: host, image: "quay.io/biocontainers/fastp:0.23.4--h5f740d0_0"}
+  kraken2: &kraken2 {kind: docker, user: host, image: "quay.io/biocontainers/mulled-v2-5799ab18b5fc681e75923b2450abaa969907ec98:87fc08d11968d081f3e8a37131c1f1f6715b6542-0"}
+  bracken: &bracken {kind: docker, user: host, image: "quay.io/biocontainers/bracken:2.7--py39hc16433a_0"}
+  python: &python {kind: docker, user: host, image: "quay.io/biocontainers/python:3.8.3"}
+  csvtk: &csvtk {kind: docker, user: host, image: "quay.io/biocontainers/csvtk:0.31.0--h9ee0642_0"}
+  krakentools: &krakentools {kind: docker, user: host, image: "quay.io/biocontainers/krakentools:1.2--pyh5e36f6f_0"}
+  krona: &krona {kind: docker, user: host, image: "quay.io/biocontainers/krona:2.8.1--pl5321hdfd78af_1"}
+
+# trace.txt cpus / memory; test.config max_time is 1 h.
+_res: &res {cpus: 1, memory_gb: 2, walltime: "01:00:00"}
+
+_art:
+  - &a_samplesheet {id: samplesheet, name: Samplesheet, kind: file, path: examples/samplesheet.csv}
+  - &a_database {id: database, name: Kraken2 and Bracken database, kind: folder, path: upstream/tests/data/minidb/}
+  - &a_adjust_py {id: adjust_py, name: adjust_bracken_for_unclassified_reads.py, kind: file, path: upstream/bin/adjust_bracken_for_unclassified_reads.py}
+  - &a_top_n_py {id: top_n_py, name: bracken_top_n_linelist.py, kind: file, path: upstream/bin/bracken_top_n_linelist.py}
+  - &a_taxonomic_level {id: taxonomic_level, name: Taxonomic level, kind: string, path: params/taxonomic_level.txt}
+  - &a_top_n {id: top_n, name: Top N, kind: number, path: params/top_n.json}
+  - &a_read_len {id: read_len, name: Read length, kind: number, path: params/read_len.json}
+  - &a_samples {id: samples, name: Sample folders, kind: folder, path: work/samples/}
+  - &a_fastp {id: fastp, name: fastp, kind: folder, path: results/fastp/}
+  - &a_kraken2 {id: kraken2, name: Kraken2, kind: folder, path: results/kraken2/}
+  - &a_bracken {id: bracken, name: Bracken, kind: folder, path: results/bracken/}
+  - &a_adjust {id: adjust, name: Adjusted abundances, kind: folder, path: results/adjust/}
+  - &a_top {id: top, name: Top N species, kind: folder, path: results/top/}
+  - &a_csvtk {id: csvtk, name: Merged top N, kind: folder, path: results/csvtk/}
+  - &a_bracken2krona {id: bracken2krona, name: Krona text, kind: folder, path: results/bracken2krona/}
+  - &a_krona {id: krona, name: Krona charts, kind: folder, path: results/krona/}
+  - &a_failure {id: failure, name: Failure report, kind: folder, path: results/failure/}
+
+artifacts:
+  - <<: *a_samplesheet
+    description: >-
+      sample,sample_name,fastq_1,fastq_2. fastq_2 empty for single-end reads.
+      Reads are URLs or paths relative to the samplesheet. Default: the test
+      profile's three nf-core/test-datasets mag samples.
+  - <<: *a_database
+    description: Folder with the Kraken2 database and Bracken's database<read_len>mers.kmer_distrib (--database). Default the pipeline's tests/data/minidb (MIT).
+  - <<: *a_adjust_py
+    description: The pipeline's bin script (MIT).
+  - <<: *a_top_n_py
+    description: The pipeline's bin script (MIT).
+  - <<: *a_taxonomic_level
+    description: Bracken taxonomic level (--taxonomic_level).
+    value: S
+    pattern: '[SGOFPK]'
+  - <<: *a_top_n
+    description: Species kept per sample (--top_n).
+    value: 5
+  - <<: *a_read_len
+    description: Read length of the Bracken distribution file (--read_len).
+    value: 100
+
+tasks:
+  - kind: horus_task
+    id: stage_samples
+    name: Stage samples
+    inputs: [*a_samplesheet]
+    outputs: [*a_samples]
+    executor: {kind: shell}
+    runtime:
+      kind: python_script
+      script: scripts/stage_samples.py
+      python: python3
+      args: --samplesheet ${samplesheet} --out ${samples}
+    target: *target
+
+  - kind: horus_map
+    id: fastp_trim
+    name: FASTP_TRIM
+    over: {input_id: samples, as: sample}
+    slot_names: item
+    on_item_failure: drop
+    max_concurrency: 8
+    inputs: [*a_samples]
+    outputs: [*a_fastp]
+    resources: *res
+    executor: *fastp
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env
+        rm -rf ${fastp} && mkdir -p ${fastp} && cd ${fastp}
+        cp ${sample}/meta.env .
+        mapfile -t reads < ${sample}/reads.txt
+        for f in "$${reads[@]}"; do ln -s ${sample}/$$f $$f; done
+        if [ $$single_end = true ]; then
+            args="-i $${reads[0]} -o $${id}_trimmed.fastq.gz"
+        else
+            args="-i $${reads[0]} -I $${reads[1]} -o $${id}_R1_trimmed.fastq.gz -O $${id}_R2_trimmed.fastq.gz"
+        fi
+        fastp \
+            $$args \
+            --json $${id}.fastp.json \
+            --html $${id}.fastp.html
+        rm "$${reads[@]}"
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: kraken2_classify
+    name: KRAKEN2
+    over: {input_id: fastp, as: sample}
+    chain: true
+    on_item_failure: drop
+    max_concurrency: 8
+    inputs: [*a_fastp, *a_database]
+    outputs: [*a_kraken2]
+    resources: *res
+    executor: *kraken2
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env
+        rm -rf ${kraken2} && mkdir -p ${kraken2} && cd ${kraken2}
+        cp ${sample}/meta.env .
+        ln -s ${database} minidb
+        if [ $$single_end = true ]; then
+            paired=""; reads="$${id}_trimmed.fastq.gz"
+        else
+            paired="--paired"; reads="$${id}_R1_trimmed.fastq.gz $${id}_R2_trimmed.fastq.gz"
+        fi
+        for f in $$reads; do ln -s ${sample}/$$f $$f; done
+        kraken2 \
+            --db minidb \
+            --threads ${task.resources.cpus} \
+            --output $${id}_kraken2_output.tsv \
+            --report $${id}_kraken2_report.txt \
+            --gzip-compressed \
+            $$paired \
+            $$reads
+        gzip $${id}_kraken2_output.tsv
+        rm minidb $$reads
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: bracken_estimate
+    name: BRACKEN
+    over: {input_id: kraken2, as: sample}
+    chain: true
+    on_item_failure: drop
+    max_concurrency: 8
+    inputs: [*a_kraken2, *a_database, *a_taxonomic_level, *a_read_len]
+    outputs: [*a_bracken]
+    resources: *res
+    executor: *bracken
+    runtime:
+      kind: command
+      # `-t $task.cpus` is the module's own (bracken's read threshold).
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env
+        rm -rf ${bracken} && mkdir -p ${bracken} && cd ${bracken}
+        cp ${sample}/meta.env .
+        L=${taxonomic_level}
+        mkdir bracken_db
+        ln -s ${database}/database${read_len}mers.kmer_distrib bracken_db/
+        ln -s ${sample}/$${id}_kraken2_report.txt .
+        bracken \
+            -d bracken_db/ \
+            -t ${task.resources.cpus} \
+            -i $${id}_kraken2_report.txt \
+            -w $${id}_$${L}_bracken.txt \
+            -o $${id}_$${L}_bracken_abundances_unsorted.tsv \
+            -l $$L \
+            -r ${read_len}
+        paste <(echo "meta.id") <(head -n 1 $${id}_$${L}_bracken_abundances_unsorted.tsv) | tr $$'\t' ',' > bracken_abundances_header.csv
+        rm -r bracken_db $${id}_kraken2_report.txt
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_task
+    id: failure_check
+    name: FAILURE_CHECK
+    inputs: [*a_samples, *a_fastp, *a_kraken2, *a_bracken]
+    outputs: [*a_failure]
+    resources: *res
+    executor: *python
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${failure} && mkdir -p ${failure} && cd ${failure}
+        ids() { for m in $$1/*/meta.env; do [ -e "$$m" ] && (. "$$m"; echo "$$id"); done; true; }
+        ids ${fastp} > /tmp/FASTP; ids ${kraken2} > /tmp/KRAKEN2; ids ${bracken} > /tmp/BRACKEN
+        out=failures_report.csv
+        echo "sample,module,error_message" > $$out
+        : > /tmp/processed
+        report() {
+            for id in $$(ids ${samples}); do
+                if ! grep -qFx -- "$$id" /tmp/$$1 && ! grep -qFx -- "$$id" /tmp/processed; then
+                    echo "$$id,$$1,$$2" >> $$out
+                    echo "$$id" >> /tmp/processed
+                fi
+            done
+        }
+        report FASTP "The input FASTQ file(s) might exhibit either a mismatch in PAIRED files; corruption in one or both SINGLE/PAIRED file(s); or file(s) may not exist in PATH provided by input samplesheet"
+        report KRAKEN2 "The reads may not have passed the quality control and trimming process OR the database directory may be missing required KRAKEN2 files"
+        report BRACKEN "The reads may have failed to classify against the selected Kraken2 database OR the database directory may be missing the Bracken distribution files"
+        if [ ! -s /tmp/processed ]; then echo ",,No samples failed pipeline execution" >> $$out; fi
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: adjust_bracken
+    name: ADJUST_BRACKEN
+    over: {input_id: bracken, as: sample}
+    chain: true
+    zip: [{input_id: kraken2, as: kr}]
+    max_concurrency: 8
+    inputs: [*a_bracken, *a_kraken2, *a_adjust_py, *a_taxonomic_level]
+    outputs: [*a_adjust]
+    resources: *res
+    executor: *python
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env
+        rm -rf ${adjust} && mkdir -p ${adjust} && cd ${adjust}
+        cp ${sample}/meta.env .
+        p=$${id}_${taxonomic_level}
+        ln -s ${kr}/$${id}_kraken2_report.txt .
+        for f in $${p}_bracken.txt $${p}_bracken_abundances_unsorted.tsv bracken_abundances_header.csv; do ln -s ${sample}/$$f .; done
+        python ${adjust_py} \
+            -k $${id}_kraken2_report.txt \
+            -b $${p}_bracken.txt \
+            -a $${p}_bracken_abundances_unsorted.tsv \
+            --adjusted-abundances $${p}_bracken_abundances_unsorted_with_unclassified.csv \
+            --adjusted-report $${p}_adjusted_report.txt
+        tail -n+2 $${p}_bracken_abundances_unsorted_with_unclassified.csv | \
+            sort -t ',' -nrk 7,7 | \
+            awk -F ',' -v id="$$id" 'BEGIN {OFS=FS}; {print id,$$0}' > $${p}_bracken_abundances_data.csv
+        cat bracken_abundances_header.csv $${p}_bracken_abundances_data.csv > $${p}_bracken_abundances.csv
+        rm $${id}_kraken2_report.txt $${p}_bracken.txt $${p}_bracken_abundances_unsorted.tsv bracken_abundances_header.csv \
+            $${p}_bracken_abundances_unsorted_with_unclassified.csv $${p}_bracken_abundances_data.csv
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: top_n_species
+    name: TOP_N
+    over: {input_id: adjust, as: sample}
+    chain: true
+    max_concurrency: 8
+    inputs: [*a_adjust, *a_top_n_py, *a_taxonomic_level, *a_top_n]
+    outputs: [*a_top]
+    resources: *res
+    executor: *python
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env
+        rm -rf ${top} && mkdir -p ${top} && cd ${top}
+        cp ${sample}/meta.env .
+        ab=$${id}_${taxonomic_level}_bracken_abundances.csv
+        ln -s ${sample}/$$ab .
+        python ${top_n_py} \
+        $$ab \
+        -n ${top_n} \
+        -s $$irida_id \
+        > $${id}_${taxonomic_level}_top_${top_n}.csv
+        rm $$ab
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_task
+    id: csvtk_concat
+    name: CSVTK_CONCAT
+    inputs: [*a_top]
+    outputs: [*a_csvtk]
+    resources: *res
+    executor: *csvtk
+    runtime:
+      kind: command
+      # TOP_N tables sorted by meta.id, staged as inputs/csv1..N.
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${csvtk} && mkdir -p ${csvtk} && cd ${csvtk}
+        n=0; files=""
+        while read -r id dir; do
+            n=$$((n + 1))
+            f=$$(cd $$dir && ls *.csv)
+            mkdir -p inputs/csv$$n && ln -s $$dir/$$f inputs/csv$$n/$$f
+            files="$$files inputs/csv$$n/$$f"
+        done < <(for m in ${top}/*/meta.env; do [ -e "$$m" ] && (. "$$m"; echo "$$id $$(dirname $$m)"); done | LC_ALL=C sort -k1,1)
+        if [ $$n -gt 0 ]; then
+            csvtk \
+                concat \
+                --num-cpus ${task.resources.cpus} \
+                --delimiter "," \
+                --out-delimiter "," \
+                --out-file merged_topN.csv \
+                $$files
+        fi
+        rm -rf inputs
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: bracken2krona
+    name: BRACKEN2KRONA
+    over: {input_id: adjust, as: sample}
+    chain: true
+    max_concurrency: 8
+    inputs: [*a_adjust, *a_taxonomic_level]
+    outputs: [*a_bracken2krona]
+    resources: *res
+    executor: *krakentools
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env
+        rm -rf ${bracken2krona} && mkdir -p ${bracken2krona} && cd ${bracken2krona}
+        cp ${sample}/meta.env .
+        report=$${id}_${taxonomic_level}_adjusted_report.txt
+        ln -s ${sample}/$$report .
+        kreport2krona.py \
+            -r $$report \
+            -o $${id}.txt \
+            --intermediate-ranks
+        rm $$report
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_map
+    id: krona_chart
+    name: KRONA
+    over: {input_id: bracken2krona, as: sample}
+    chain: true
+    max_concurrency: 8
+    inputs: [*a_bracken2krona]
+    outputs: [*a_krona]
+    resources: *res
+    executor: *krona
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${sample}/meta.env
+        rm -rf ${krona} && mkdir -p ${krona} && cd ${krona}
+        cp ${sample}/meta.env .
+        ln -s ${sample}/$${id}.txt .
+        ktImportText -o $${id}.krona.html $${id}.txt
+        rm $${id}.txt
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+edges:
+  - {source: artifact-samplesheet, source_output: samplesheet, target: stage_samples, target_input: samplesheet}
+  - {source: stage_samples, source_output: samples, target: fastp_trim, target_input: samples}
+  - {source: fastp_trim, source_output: fastp, target: kraken2_classify, target_input: fastp}
+  - {source: artifact-database, source_output: database, target: kraken2_classify, target_input: database}
+  - {source: kraken2_classify, source_output: kraken2, target: bracken_estimate, target_input: kraken2}
+  - {source: artifact-database, source_output: database, target: bracken_estimate, target_input: database}
+  - {source: artifact-taxonomic_level, source_output: taxonomic_level, target: bracken_estimate, target_input: taxonomic_level}
+  - {source: artifact-read_len, source_output: read_len, target: bracken_estimate, target_input: read_len}
+  - {source: stage_samples, source_output: samples, target: failure_check, target_input: samples}
+  - {source: fastp_trim, source_output: fastp, target: failure_check, target_input: fastp}
+  - {source: kraken2_classify, source_output: kraken2, target: failure_check, target_input: kraken2}
+  - {source: bracken_estimate, source_output: bracken, target: failure_check, target_input: bracken}
+  - {source: bracken_estimate, source_output: bracken, target: adjust_bracken, target_input: bracken}
+  - {source: kraken2_classify, source_output: kraken2, target: adjust_bracken, target_input: kraken2}
+  - {source: artifact-adjust_py, source_output: adjust_py, target: adjust_bracken, target_input: adjust_py}
+  - {source: artifact-taxonomic_level, source_output: taxonomic_level, target: adjust_bracken, target_input: taxonomic_level}
+  - {source: adjust_bracken, source_output: adjust, target: top_n_species, target_input: adjust}
+  - {source: artifact-top_n_py, source_output: top_n_py, target: top_n_species, target_input: top_n_py}
+  - {source: artifact-taxonomic_level, source_output: taxonomic_level, target: top_n_species, target_input: taxonomic_level}
+  - {source: artifact-top_n, source_output: top_n, target: top_n_species, target_input: top_n}
+  - {source: top_n_species, source_output: top, target: csvtk_concat, target_input: top}
+  - {source: adjust_bracken, source_output: adjust, target: bracken2krona, target_input: adjust}
+  - {source: artifact-taxonomic_level, source_output: taxonomic_level, target: bracken2krona, target_input: taxonomic_level}
+  - {source: bracken2krona, source_output: bracken2krona, target: krona_chart, target_input: bracken2krona}
+
+orchestrator_target: {kind: local, working_directory: horus_workflow_results}
