@@ -51,14 +51,9 @@ uv run horus run workflow.yaml
 | W-34 | [Lacuna + AutoDock Vina Docking](workflows/drug-discovery/w07-lacuna-vina-docking/README.md) | Lacuna cryptic pocket discovery, then box a selected pocket and dock a ligand library with AutoDock Vina |
 | W-35 | [cMD Replicas (AMBER)](workflows/drug-discovery/w04-cmd/README.md) | PDB ID to report with AMBER: protonate (PROPKA), parameterize ligands (GAFF2), solvate, equilibrate and run production MD across N parallel replicas, then analyze and cluster |
 | W-36 | [OpenDDE Co-folding Screen](workflows/drug-discovery/w08-opendde-cofolding-screen/README.md) | Co-fold a protein–ligand library with OpenDDE (optional MSA toggle) and rank complexes by interface confidence |
-
-### OMSF (Open Molecular Software Foundation)
-
-| ID | Workflow | Description |
-|---|---|---|
-| W-37 | [OpenFE RBFE (TYK2)](workflows/omsf/w01-openfe-rbfe-tyk2/README.md) | Charge ligands, plan an RBFE network, run one OpenFE quickrun per leg as a map, gather ΔΔG |
-| W-38 | [OpenADMET CYP3A4 Models](workflows/omsf/w02-openadmet-cyp3a4/README.md) | Train one OpenADMET anvil model per architecture in parallel, compare them statistically, predict with the best |
-| W-39 | [OpenFF Protein-Ligand MD](workflows/omsf/w03-openff-protein-ligand-md/README.md) | Solvate, parameterize with OpenFF Sage + ff14SB via Interchange, run OpenMM replicas in parallel, analyze |
+| W-37 | [OpenFE RBFE (TYK2)](workflows/drug-discovery/w09-openfe-rbfe-tyk2/README.md) | Charge ligands, plan an RBFE network, run one OpenFE quickrun per leg as a map, gather ΔΔG |
+| W-38 | [OpenADMET CYP3A4 Models](workflows/drug-discovery/w10-openadmet-cyp3a4/README.md) | Train one OpenADMET anvil model per architecture in parallel, compare them statistically, predict with the best |
+| W-39 | [OpenFF Protein-Ligand MD](workflows/drug-discovery/w11-openff-protein-ligand-md/README.md) | Solvate, parameterize with OpenFF Sage + ff14SB via Interchange, run OpenMM replicas in parallel, analyze |
 
 ### BioExcel Building Blocks
 

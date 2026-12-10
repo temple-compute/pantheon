@@ -2,7 +2,7 @@
 
 Relative binding free energies for a congeneric ligand series with OpenFE: upload the ligands and a prepared protein, get ddG per edge and dG per ligand.
 
-![Domain: OMSF](https://img.shields.io/badge/domain-omsf-blue)
+![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)
 
 ## Overview
 
