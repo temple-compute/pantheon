@@ -6,7 +6,7 @@ Read QC, trimming and a MultiQC report: a native port of nf-core/demo 1.2.0.
 
 ## Overview
 
-Runs the nf-core/demo pipeline as a Horus workflow, with the same containers, command lines and per-process cpus/memory as `nextflow run nf-core/demo -r 1.2.0 -profile test,docker`. A samplesheet is split into one folder per sample, FastQC and seqtk run once per sample as `horus_map` stages, and MultiQC reads the FastQC map's output folder. The workflow has 5 tasks.
+Runs the nf-core/demo pipeline as a Horus workflow, with the same containers, command lines and per-process cpus/memory as `nextflow run nf-core/demo -r 1.2.0 -profile test,docker`. A samplesheet is split into one folder per sample, FastQC and seqtk run once per sample as `horus_map` stages, and MultiQC reads the FastQC map's output folder. The workflow has 5 tasks. Every task runs on one managed m7i.large node (2 vCPU, 8 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Pipeline
 
