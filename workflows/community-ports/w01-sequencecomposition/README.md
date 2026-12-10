@@ -1,12 +1,12 @@
 # W-69 · sanger-tol/sequencecomposition (native port)
 
-Base and k-mer composition of a genome assembly over fixed windows: a native port of sanger-tol/sequencecomposition 1.3.0.
+Base and k-mer composition of a genome assembly over fixed windows: a native port of sanger-tol/sequencecomposition 1.3.0 by Matthieu Muffato and the Wellcome Sanger Institute Tree of Life team (MIT license).
 
 ![Domain: community ports](https://img.shields.io/badge/domain-community--ports-green)
 
 ## Overview
 
-Runs the route `nextflow run sanger-tol/sequencecomposition -r 1.3.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: the assembly is decompressed and indexed, fasta_windows measures GC, base and k-mer content over fixed windows, and every column and k-mer table listed in the pipeline's `assets/fasta_windows.csv` is written as a bgzip-compressed, tabix-indexed track. The workflow has 5 tasks and runs on the platform target.
+Runs the route `nextflow run sanger-tol/sequencecomposition -r 1.3.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: the assembly is decompressed and indexed, fasta_windows measures GC, base and k-mer content over fixed windows, and every column and k-mer table listed in the pipeline's `assets/fasta_windows.csv` is written as a bgzip-compressed, tabix-indexed track. The workflow has 5 tasks. Every task runs on one managed m7i.large node (2 vCPU, 8 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Pipeline
 
@@ -27,6 +27,8 @@ bgziptabix         one track per assets/fasta_windows.csv row ──► results/
 All 68 output files are byte-identical to the Nextflow run's. Nextflow's `pipeline_info/` (execution report, timeline, software versions) comes from Nextflow run metadata and is not reproduced.
 
 Same machine (16 cores), warm image cache, wall clock: Nextflow 26 s, Horus 11.7 s.
+
+On Temple Compute OS the test profile runs end to end in 2 min 14 s, the node's start-up included, on one m7i.large node, for under one cent.
 
 ## Parameters
 
