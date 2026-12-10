@@ -1,5 +1,7 @@
 # W-54 · nf-core/fetchngs (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-fetchngs-611941?utm_source=github&utm_medium=readme_badge&utm_content=fetchngs)
+
 Public sequencing reads and their metadata from SRA, ENA, DDBJ and GEO ids: a native port of nf-core/fetchngs 1.13.0.
 
 ![Domain: nf-core ports](https://img.shields.io/badge/domain-nf--core--ports-green)
