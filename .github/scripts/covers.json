@@ -37,6 +37,9 @@
  "workflows/drug-discovery/w06-lacuna-cryptic-pocket-discovery": {"text": ["W-33 · DRUG DISCOVERY", "Cryptic Pocket", "Discovery", "Lacuna"], "logo": "own", "photo": "photo-1578496779937-3815e442abed"},
  "workflows/drug-discovery/w07-lacuna-vina-docking": {"text": ["W-34 · DRUG DISCOVERY", "Cryptic Pocket", "Docking", "Lacuna · AutoDock Vina"], "logo": "own", "photo": "photo-1657492995523-18bf689b9a97"},
  "workflows/drug-discovery/w08-opendde-cofolding-screen": {"text": ["W-36 · DRUG DISCOVERY", "OpenDDE", "Co-folding Screen", "OpenDDE"], "photo": "photo-1686009799252-a050bc211cea"},
+ "workflows/drug-discovery/w09-openfe-rbfe-tyk2": {"text": ["W-37 · DRUG DISCOVERY", "Relative Binding", "Free Energies", "OpenFE"], "photo": "photo-1693919653649-27492e78899d"},
+ "workflows/drug-discovery/w10-openadmet-cyp3a4": {"text": ["W-38 · DRUG DISCOVERY", "CYP3A4 Inhibition", "Models", "OpenADMET"], "logo": "own", "photo": "photo-1649073586428-e288125d930a"},
+ "workflows/drug-discovery/w11-openff-protein-ligand-md": {"text": ["W-39 · DRUG DISCOVERY", "Protein-Ligand", "Molecular Dynamics", "OpenFF Sage · ff14SB · OpenMM"], "logo": "own", "photo": "photo-1717501218003-3c89682cfb3b"},
  "workflows/engine-showcases/w01-fanout-map-gather": {"text": ["W-06 · ENGINE", "Fan-out, Map,", "Gather", "horus_map · batch folders"], "photo": "photo-1795361395776-1c4d35331a82"},
  "workflows/engine-showcases/w02-programmatic-dynamic-dag": {"text": ["W-07 · ENGINE", "Programmatic", "Dynamic DAG", "add_task · runtime expansion"], "photo": "photo-1534530343039-5d8a7466e6d3"},
  "workflows/engine-showcases/w03-loop-map": {"text": ["W-08 · ENGINE", "Bounded Loop", "(Range Map)", "horus_map · index list"], "photo": "photo-1448454050639-2f8d4bf26975"},
@@ -63,8 +66,5 @@
  "workflows/nf-core-ports/w11-taxprofiler": {"text": ["W-58 · NF-CORE", "nf-core/taxprofiler", "Metagenomic profiling", "Kraken2 · MetaPhlAn · Kaiju · taxpasta"], "logo": "nf-core", "photo": "photo-1707079918041-2f7ae196b5eb"},
  "workflows/nf-core-ports/w12-methylseq": {"text": ["W-59 · NF-CORE", "nf-core/methylseq", "Bisulfite methylation", "TrimGalore · Bismark · samtools · MultiQC"], "logo": "nf-core", "photo": "photo-1758092922270-05163495a197"},
  "workflows/nf-core-ports/w13-bacass": {"text": ["W-68 · NF-CORE", "nf-core/bacass", "Bacterial assembly", "fastp · Unicycler · QUAST · BUSCO · Prokka"], "logo": "nf-core", "photo": "photo-1760861715390-d85bd4eb617e"},
- "workflows/omics/w01-engin-strain-to-scale": {"text": ["W-42 · OMICS", "Engin", "Strain-to-Scale", "Host · route · next runs"], "photo": "photo-1623986854615-85baba27dfb6"},
- "workflows/omsf/w01-openfe-rbfe-tyk2": {"text": ["W-37 · OMSF", "Relative Binding", "Free Energies", "OpenFE"], "logo": "own", "photo": "photo-1693919653649-27492e78899d"},
- "workflows/omsf/w02-openadmet-cyp3a4": {"text": ["W-38 · OMSF", "CYP3A4 Inhibition", "Models", "OpenADMET"], "logo": "own", "photo": "photo-1649073586428-e288125d930a"},
- "workflows/omsf/w03-openff-protein-ligand-md": {"text": ["W-39 · OMSF", "Protein-Ligand", "Molecular Dynamics", "OpenFF Sage · ff14SB · OpenMM"], "logo": "own", "photo": "photo-1717501218003-3c89682cfb3b"}
+ "workflows/omics/w01-engin-strain-to-scale": {"text": ["W-42 · OMICS", "Engin", "Strain-to-Scale", "Host · route · next runs"], "photo": "photo-1623986854615-85baba27dfb6"}
 }
