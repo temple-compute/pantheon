@@ -2,7 +2,7 @@
 
 Solvate a protein-ligand complex, parameterize it with OpenFF Sage + ff14SB, run independent OpenMM replicas in parallel and report protein and ligand RMSD.
 
-![Domain: OMSF](https://img.shields.io/badge/domain-omsf-blue)
+![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)
 
 ## Overview
 
