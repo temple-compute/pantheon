@@ -1,5 +1,7 @@
 # W-59 · nf-core/methylseq (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-methylseq-87aba0?utm_source=github&utm_medium=readme_badge&utm_content=methylseq)
+
 Bisulfite sequencing methylation calls with Bismark: a native port of nf-core/methylseq 4.2.0.
 
 ![Domain: nf-core ports](https://img.shields.io/badge/domain-nf--core--ports-green)
