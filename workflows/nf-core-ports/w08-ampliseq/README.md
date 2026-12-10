@@ -1,5 +1,7 @@
 # W-55 · nf-core/ampliseq (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-ampliseq-2cba49?utm_source=github&utm_medium=readme_badge&utm_content=ampliseq)
+
 Amplicon sequencing analysis, from reads to ASVs, taxonomy and diversity: a native port of nf-core/ampliseq 3.1.0.
 
 ![Domain: nf-core ports](https://img.shields.io/badge/domain-nf--core--ports-green)

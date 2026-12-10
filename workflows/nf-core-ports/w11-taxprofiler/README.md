@@ -1,5 +1,7 @@
 # W-58 · nf-core/taxprofiler (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-taxprofiler-7ee6e5?utm_source=github&utm_medium=readme_badge&utm_content=taxprofiler)
+
 Metagenomic taxonomic profiling with many profilers at once: a native port of nf-core/taxprofiler 2.0.1.
 
 ![Domain: nf-core ports](https://img.shields.io/badge/domain-nf--core--ports-green)
