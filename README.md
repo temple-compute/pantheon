@@ -114,6 +114,16 @@ Native Horus ports of nf-core pipelines, with the same containers, command lines
 | W-59 | [nf-core/methylseq](workflows/nf-core-ports/w12-methylseq/README.md) | nf-core/methylseq 4.2.0 test route as native tasks: TrimGalore, Bismark align, deduplicate and methylation extractor per sample, then Bismark summary and MultiQC |
 | W-68 | [nf-core/bacass](workflows/nf-core-ports/w13-bacass/README.md) | nf-core/bacass 2.7.0 test route as native tasks: FastQC, fastp and a Unicycler assembly per sample, then BUSCO and Prokka per assembly, QUAST over all assemblies and MultiQC with the assembly-metrics tables |
 
+### Community Nextflow Ports
+
+Native Horus ports of community Nextflow pipelines outside nf-core, with the same containers, command lines and resources as the Nextflow original.
+
+| ID | Workflow | Description |
+|---|---|---|
+| W-69 | [sanger-tol/sequencecomposition](workflows/community-ports/w01-sequencecomposition/README.md) | sanger-tol/sequencecomposition 1.3.0 test route as native tasks: fasta_windows base and k-mer composition over fixed windows of an assembly, then bgzip and tabix-indexed bedGraph tracks |
+| W-70 | [PGS Catalog Calculator](workflows/community-ports/w02-pgsc-calc/README.md) | pgscatalog/pgsc_calc 2.3.0 test route as native tasks: scoring file formatting, PLINK 2 variant relabelling and matching per target, scoring per file, aggregation and the Quarto report |
+| W-71 | [phac-nml/speciesabundance](workflows/community-ports/w03-speciesabundance/README.md) | phac-nml/speciesabundance 2.3.0 test route as native tasks: fastp, Kraken2, Bracken, the unclassified-read adjustment, top-N species and Krona per sample, then a merged table and a failure report |
+
 ### Chemistry
 
 | ID | Workflow | Description |

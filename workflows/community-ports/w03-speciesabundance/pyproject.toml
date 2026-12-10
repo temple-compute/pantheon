@@ -1,0 +1,8 @@
+[project]
+name = "w03-speciesabundance"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+  "horus-docker",
+  "horus-runtime>=2026.12.4",
+]
