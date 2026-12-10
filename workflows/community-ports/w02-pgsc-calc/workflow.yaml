@@ -1,0 +1,392 @@
+kind: horus_workflow
+name: PGS Catalog Calculator
+
+# Native port of pgscatalog/pgsc_calc 2.3.0, the route
+# `nextflow run pgscatalog/pgsc_calc -r v2.3.0 -profile test,docker` runs:
+# plink2 pfiles, local scoring files, no ancestry projection.
+# FORMAT_SCOREFILES, PLINK2_RELABELPVAR and MATCH_VARIANTS per samplesheet
+# row, MATCH_COMBINE, PLINK2_SCORE per split scoring file, SCORE_AGGREGATE
+# and the Quarto SCORE_REPORT. Images, rendered command lines (ext.args from
+# conf/modules.config) and per-process cpus/memory are the executed ones; the
+# test profile gives every process 6 GB (process_low: 2 cpus).
+#
+# Every command writes its script to /tmp/.command.sh and runs it with
+# `bash -euo pipefail`, the modules' shell. The Groovy that builds arguments
+# (n_scores from the scoring file header, n_samples from the .psam, the
+# --chrom/--split choice for chrom ALL) is redone in the commands.
+
+_target: &target
+  kind: local
+
+# Run on a remote node instead: point every task at this anchor.
+# _target: &target
+#   kind: ssh
+#   host: node.example.org
+#   username: ubuntu
+#   working_directory: /home/ubuntu/horus
+
+# Containers (.command.run docker lines); `user: host` runs them as the
+# calling user, as Nextflow's `-u $(id -u):$(id -g)` does.
+_img:
+  utils: &utils {kind: docker, user: host, image: "ghcr.io/pgscatalog/pygscatalog:pgscatalog-utils-2.0.4"}
+  plink2: &plink2 {kind: docker, user: host, image: "ghcr.io/pgscatalog/plink2:2.00a5.10"}
+  report: &report {kind: docker, user: host, image: "ghcr.io/pgscatalog/report:2-beta"}
+
+# trace.txt cpus / memory; test.config max_time is 6 h.
+_res:
+  low: &low {cpus: 2, memory_gb: 6, walltime: "06:00:00"}
+  single: &single {cpus: 1, memory_gb: 6, walltime: "06:00:00"}
+
+_art:
+  - &a_samplesheet {id: samplesheet, name: Samplesheet, kind: file, path: examples/samplesheet.csv}
+  - &a_scorefiles {id: scorefiles, name: Scoring files, kind: folder, path: examples/scorefiles/}
+  - &a_report_assets {id: report_assets, name: Report template, kind: folder, path: upstream/assets/report/}
+  - &a_target_build {id: target_build, name: Target build, kind: string, path: params/target_build.txt}
+  - &a_min_overlap {id: min_overlap, name: Minimum overlap, kind: number, path: params/min_overlap.json}
+  - &a_keep_ambiguous {id: keep_ambiguous, name: Keep ambiguous, kind: boolean, path: params/keep_ambiguous.json}
+  - &a_keep_multiallelic {id: keep_multiallelic, name: Keep multiallelic, kind: boolean, path: params/keep_multiallelic.json}
+  - &a_geno {id: geno, name: Genotypes, kind: folder, path: work/geno/}
+  - &a_rows {id: rows, name: Samplesheet rows, kind: folder, path: work/rows/}
+  - &a_formatted {id: formatted, name: Formatted scoring files, kind: folder, path: work/format/}
+  - &a_relabelled {id: relabelled, name: Relabelled genotypes, kind: folder, path: work/relabelled/}
+  - &a_matches {id: matches, name: Variant matches, kind: folder, path: work/matches/}
+  - &a_match {id: match, name: Matched scoring files, kind: folder, path: results/match/}
+  - &a_scores {id: scores, name: Scores per file, kind: folder, path: work/scores/}
+  - &a_aggregate {id: aggregate, name: Aggregated scores, kind: folder, path: work/aggregate/}
+  - &a_score {id: score, name: Scores and report, kind: folder, path: results/score/}
+
+artifacts:
+  - <<: *a_samplesheet
+    description: >-
+      pgsc_calc samplesheet (sampleset,path_prefix,chrom,format; format pfile).
+      path_prefix is a URL prefix or a path relative to the samplesheet. One
+      sampleset per run. Default: the test profile's CINECA synthetic
+      chromosome 22, fetched from the pipeline repository at v2.3.0.
+  - <<: *a_scorefiles
+    description: PGS Catalog formatted scoring files (--scorefile). Default the test profile's PGS001229 subset and its duplicate.
+  - <<: *a_report_assets
+    description: The pipeline's assets/report (Apache-2.0), the Quarto report template.
+  - <<: *a_target_build
+    description: Genome build of the target genotypes (--target_build).
+    value: GRCh37
+    pattern: 'GRCh3[78]'
+  - <<: *a_min_overlap
+    description: Minimum share of scoring file variants that must match (--min_overlap).
+    value: 0.75
+  - <<: *a_keep_ambiguous
+    description: Keep strand-ambiguous variants (--keep_ambiguous).
+    value: false
+  - <<: *a_keep_multiallelic
+    description: Keep multiallelic variants (--keep_multiallelic).
+    value: false
+
+tasks:
+  - kind: horus_task
+    id: stage_genomes
+    name: Split the samplesheet
+    description: Checks the samplesheet as the pipeline does and fetches each row's pgen, psam and pvar.
+    inputs: [*a_samplesheet]
+    outputs: [*a_geno, *a_rows]
+    executor: {kind: shell}
+    runtime:
+      kind: python_script
+      script: scripts/stage_genomes.py
+      python: python3 # stdlib only
+      args: --samplesheet ${samplesheet} --geno ${geno} --rows ${rows}
+    target: *target
+
+  - kind: horus_task
+    id: format_scorefiles
+    name: FORMAT_SCOREFILES
+    inputs: [*a_scorefiles, *a_target_build]
+    outputs: [*a_formatted]
+    resources: *low
+    executor: *utils
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${formatted} && mkdir -p ${formatted} && cd ${formatted}
+        set -- $$(cd ${scorefiles} && LC_ALL=C ls)
+        for f in "$$@"; do ln -s ${scorefiles}/$$f $$f; done
+        mkdir formatted
+
+        pgscatalog-format -s $$@             -t ${target_build}             --threads ${task.resources.cpus}             -o formatted/             -l log_scorefiles.json             -v
+
+        rm "$$@"
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  # One per samplesheet row (chromosome), named <build>_<sampleset>_<chrom>.
+  # Nextflow keeps the input pgen/psam as symlinks; the slot gets copies.
+  - kind: horus_map
+    id: plink2_relabelpvar
+    name: PLINK2_RELABELPVAR
+    over: {input_id: rows, as: row}
+    max_concurrency: 8
+    inputs: [*a_rows, *a_geno, *a_target_build, *a_keep_multiallelic]
+    outputs: [*a_relabelled]
+    resources: *low
+    executor: *plink2
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${row}
+        rm -rf ${relabelled} && mkdir -p ${relabelled} && cd ${relabelled}
+        g=${geno}/$$(basename ${row})
+        pgen=$$(ls $$g/*.pgen); psam=$$(ls $$g/*.psam); pvar=$$(ls $$g/*.pvar*)
+        for f in $$pgen $$psam $$pvar; do ln -s $$f .; done
+        base=$$(basename $$pgen .pgen)
+        compressed=""
+        case $$pvar in *.zst) compressed=vzs ;; esac
+        set_ma_missing="--var-id-multi @:#"
+        if [ ${keep_multiallelic} = true ]; then set_ma_missing=""; fi
+        output=${target_build}_$${sampleset}_$${chrom}
+        plink2 \
+            --threads ${task.resources.cpus} \
+            --memory $$(( ${task.resources.memory_gb} * 1024 )) \
+            --freq \
+            --missing vcols=fmissdosage,fmiss \
+            --new-id-max-allele-len 100 missing --allow-extra-chr \
+            --set-all-var-ids '@:#:$$r:$$a' \
+            $$set_ma_missing \
+            --pfile $$base $$compressed \
+            --make-just-pvar zs cols="-xheader,-maybequal,-maybefilter,-maybeinfo,-maybecm" \
+            --out $$output
+
+        cp -L $$base.pgen $$output.pgen
+        cp -L $$base.psam $$output.psam
+        rm $$(basename $$pgen) $$(basename $$psam) $$(basename $$pvar)
+
+        gzip $$output.vmiss
+        gzip $$output.afreq
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  # chrom ALL (a samplesheet row without chromosome) drops --chrom.
+  - kind: horus_map
+    id: match_variants
+    name: MATCH_VARIANTS
+    over: {input_id: rows, as: row}
+    max_concurrency: 8
+    inputs: [*a_rows, *a_relabelled, *a_formatted, *a_target_build, *a_keep_ambiguous, *a_keep_multiallelic]
+    outputs: [*a_matches]
+    resources: *low
+    executor: *utils
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        . ${row}
+        rm -rf ${matches} && mkdir -p ${matches} && cd ${matches}
+        pvar=${target_build}_$${sampleset}_$${chrom}.pvar.zst
+        ln -s $$(ls ${relabelled}/*/$$pvar) $$pvar
+        set -- $$(cd ${formatted}/formatted && LC_ALL=C ls normalised_*)
+        for f in "$$@"; do ln -s ${formatted}/formatted/$$f $$f; done
+        match_chrom="--chrom $$chrom"
+        if [ $$chrom = ALL ]; then match_chrom=""; fi
+        ambig=""; multi=""
+        if [ ${keep_ambiguous} = true ]; then ambig=--keep_ambiguous; fi
+        if [ ${keep_multiallelic} = true ]; then multi=--keep_multiallelic; fi
+        export POLARS_MAX_THREADS=${task.resources.cpus}
+
+        pgscatalog-match                  --dataset $$sampleset         --scorefile $$@         --target $$pvar         --only_match         $$match_chrom         $$ambig         $$multi         --outdir $$PWD         -v
+
+        rm $$pvar "$$@"
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  # Matches are staged as 001.ipc.zst, 002... (the module's '???.ipc.zst').
+  # --split unless the data is one ALL file (then --combined); Nextflow reads
+  # this from the first match it receives.
+  - kind: horus_task
+    id: match_combine
+    name: MATCH_COMBINE
+    inputs: [*a_rows, *a_matches, *a_formatted, *a_min_overlap, *a_keep_ambiguous, *a_keep_multiallelic]
+    outputs: [*a_match]
+    resources: *low
+    executor: *utils
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${match} && mkdir -p ${match} && cd ${match}
+        . $$(ls -d ${rows}/* | sed -n 1p)
+        split_output=--split; combined_output=""
+        if [ -e ${rows}/$${sampleset}_ALL ]; then split_output=""; combined_output=--combined; fi
+        i=0
+        for f in $$(ls ${matches}/*/*.ipc.zst); do i=$$((i + 1)); ln -s $$f $$(printf %03d $$i).ipc.zst; done
+        set -- $$(cd ${formatted}/formatted && LC_ALL=C ls normalised_*)
+        for f in "$$@"; do ln -s ${formatted}/formatted/$$f $$f; done
+        ambig=""; multi=""
+        if [ ${keep_ambiguous} = true ]; then ambig=--keep_ambiguous; fi
+        if [ ${keep_multiallelic} = true ]; then multi=--keep_multiallelic; fi
+        export POLARS_MAX_THREADS=${task.resources.cpus}
+
+        pgscatalog-matchmerge                          --dataset $$sampleset             --scorefile $$@             --matches *.ipc.zst             --min_overlap ${min_overlap}             $$ambig             $$multi             --outdir $$PWD             $$split_output             $$combined_output             -v
+
+        cat <<-END_VERSIONS > versions.yml
+        MATCH_COMBINE:
+            pgscatalog.match: $$(echo $$(python -c 'import pgscatalog.match; print(pgscatalog.match.__version__)'))
+        END_VERSIONS
+        rm *.ipc.zst "$$@"
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  # One plink2 --score per scoring file <sampleset>_<chrom>_<effect>_<n>.
+  # n_scores (header columns - 2) > 1 adds --score-col-nums; fewer than 50
+  # samples (and no reference allele frequencies, which this route never
+  # has) turns off mean imputation.
+  - kind: horus_task
+    id: plink2_score
+    name: PLINK2_SCORE
+    inputs: [*a_match, *a_relabelled, *a_target_build]
+    outputs: [*a_scores]
+    resources: *low
+    executor: *plink2
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${scores} && mkdir -p ${scores} && cd ${scores}
+        mem_mb=$$(( ${task.resources.memory_gb} * 1024 ))
+        links=""
+        for scorefile in $$(cd ${match} && LC_ALL=C ls *.scorefile.gz); do
+            IFS=_ read -r id chrom effect_type n <<< "$${scorefile%.scorefile.gz}"
+            geno=${target_build}_$${id}_$${chrom}
+            for ext in pgen psam pvar.zst; do ln -sf $$(ls ${relabelled}/*/$$geno.$$ext) $$geno.$$ext; done
+            ln -sf ${match}/$$scorefile $$scorefile
+            links="$$links $$geno.pgen $$geno.psam $$geno.pvar.zst $$scorefile"
+            n_scores=$$(( $$(awk -F'\t' 'NR == 1 { print NF; exit }' <(gzip -cd $$scorefile)) - 2 ))
+            n_samples=$$(( $$(awk 'END { print NR }' $$geno.psam) - 1 ))
+            no_imputation=""; error_on_freq_calc=""
+            if [ $$n_samples -lt 50 ]; then no_imputation=no-mean-imputation; error_on_freq_calc=--error-on-freq-calc; fi
+            recessive=""; dominant=""
+            if [ $$effect_type = recessive ]; then recessive=recessive; fi
+            if [ $$effect_type = dominant ]; then dominant=dominant; fi
+            score_col_nums=""
+            if [ $$n_scores -gt 1 ]; then score_col_nums="--score-col-nums 3-$$(( n_scores + 2 ))"; fi
+            output=$${id}_$${chrom}_$${effect_type}_$${n}
+            plink2 \
+                --threads ${task.resources.cpus} \
+                --memory $$mem_mb \
+                --seed 31 \
+                --extract $$scorefile \
+                --allow-extra-chr \
+                --score $$scorefile zs header-read cols=+scoresums,+denom,+fid list-variants $$no_imputation $$recessive $$dominant $$error_on_freq_calc \
+                $$score_col_nums \
+                --pfile vzs $$geno \
+                --out $$output
+        done
+        rm -f $$links
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_task
+    id: score_aggregate
+    name: SCORE_AGGREGATE
+    inputs: [*a_scores, *a_match]
+    outputs: [*a_aggregate]
+    resources: *single
+    executor: *utils
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${aggregate} && mkdir -p ${aggregate} && cd ${aggregate}
+        for f in ${scores}/*.sscore.zst ${scores}/*.sscore.vars ${match}/*.scorefile.gz; do ln -s $$f .; done
+        # variants are always verified, so that variants in the scoring files
+        # overlap perfectly with the scored variants
+        pgscatalog-aggregate -s $$(LC_ALL=C ls *.sscore.zst) -o . -v --no-split --verify_variants
+
+        rm *.sscore.zst *.sscore.vars *.scorefile.gz
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+  # command.txt (the report's "Workflow command") holds this workflow's name
+  # instead of the Nextflow command line. The aggregated scores are an input
+  # the module publishes next to the report (includeInputs).
+  - kind: horus_task
+    id: score_report
+    name: SCORE_REPORT
+    inputs: [*a_rows, *a_aggregate, *a_formatted, *a_match, *a_report_assets, *a_min_overlap, *a_keep_ambiguous, *a_keep_multiallelic]
+    outputs: [*a_score]
+    resources: *single
+    executor: *report
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${score} && mkdir -p ${score} && cd ${score}
+        . $$(ls -d ${rows}/* | sed -n 1p)
+        cp ${aggregate}/aggregated_scores.txt.gz .
+        inputs="log_scorefiles.json $${sampleset}_summary.csv report.qmd logo.css PGS_Logo.png pgs_header_background.png"
+        ln -s ${formatted}/formatted/log_scorefiles.json log_scorefiles.json
+        ln -s ${match}/$${sampleset}_summary.csv $${sampleset}_summary.csv
+        for f in report.qmd logo.css PGS_Logo.png pgs_header_background.png; do ln -s ${report_assets}/$$f $$f; done
+        # Create minimal Quarto yaml file to prevent parent directories search
+        cat > _quarto.yml << 'EOF'
+        project:
+          type: default
+        EOF
+
+        export TMPDIR=$$PWD # tmpdir must always be writable for quarto
+        echo horus workflow: PGS Catalog Calculator > command.txt
+
+        echo "keep_multiallelic: ${keep_multiallelic}" > params.txt
+        echo "keep_ambiguous   : ${keep_ambiguous}"    >> params.txt
+        echo "min_overlap      : ${min_overlap}"       >> params.txt
+
+        quarto render report.qmd -M "self-contained:true"         -P score_path:aggregated_scores.txt.gz         -P sampleset:$$sampleset         -P run_ancestry:false         -P reference_panel_name:NO_PANEL         -P version:2.3.0         -o report.html
+
+        cat <<-END_VERSIONS > versions.yml
+        SCORE_REPORT:
+            R: $$(echo $$(R --version 2>&1) | head -n 1 | cut -f 3 -d ' ')
+        END_VERSIONS
+        rm -rf $$inputs _quarto.yml command.txt params.txt .quarto
+        NF
+        exec bash -euo pipefail /tmp/.command.sh
+    target: *target
+
+edges:
+  - {source: artifact-samplesheet, source_output: samplesheet, target: stage_genomes, target_input: samplesheet}
+  - {source: artifact-scorefiles, source_output: scorefiles, target: format_scorefiles, target_input: scorefiles}
+  - {source: artifact-target_build, source_output: target_build, target: format_scorefiles, target_input: target_build}
+  - {source: stage_genomes, source_output: rows, target: plink2_relabelpvar, target_input: rows}
+  - {source: stage_genomes, source_output: geno, target: plink2_relabelpvar, target_input: geno}
+  - {source: artifact-target_build, source_output: target_build, target: plink2_relabelpvar, target_input: target_build}
+  - {source: artifact-keep_multiallelic, source_output: keep_multiallelic, target: plink2_relabelpvar, target_input: keep_multiallelic}
+  - {source: stage_genomes, source_output: rows, target: match_variants, target_input: rows}
+  - {source: plink2_relabelpvar, source_output: relabelled, target: match_variants, target_input: relabelled}
+  - {source: format_scorefiles, source_output: formatted, target: match_variants, target_input: formatted}
+  - {source: artifact-target_build, source_output: target_build, target: match_variants, target_input: target_build}
+  - {source: artifact-keep_ambiguous, source_output: keep_ambiguous, target: match_variants, target_input: keep_ambiguous}
+  - {source: artifact-keep_multiallelic, source_output: keep_multiallelic, target: match_variants, target_input: keep_multiallelic}
+  - {source: stage_genomes, source_output: rows, target: match_combine, target_input: rows}
+  - {source: match_variants, source_output: matches, target: match_combine, target_input: matches}
+  - {source: format_scorefiles, source_output: formatted, target: match_combine, target_input: formatted}
+  - {source: artifact-min_overlap, source_output: min_overlap, target: match_combine, target_input: min_overlap}
+  - {source: artifact-keep_ambiguous, source_output: keep_ambiguous, target: match_combine, target_input: keep_ambiguous}
+  - {source: artifact-keep_multiallelic, source_output: keep_multiallelic, target: match_combine, target_input: keep_multiallelic}
+  - {source: match_combine, source_output: match, target: plink2_score, target_input: match}
+  - {source: plink2_relabelpvar, source_output: relabelled, target: plink2_score, target_input: relabelled}
+  - {source: artifact-target_build, source_output: target_build, target: plink2_score, target_input: target_build}
+  - {source: plink2_score, source_output: scores, target: score_aggregate, target_input: scores}
+  - {source: match_combine, source_output: match, target: score_aggregate, target_input: match}
+  - {source: stage_genomes, source_output: rows, target: score_report, target_input: rows}
+  - {source: score_aggregate, source_output: aggregate, target: score_report, target_input: aggregate}
+  - {source: format_scorefiles, source_output: formatted, target: score_report, target_input: formatted}
+  - {source: match_combine, source_output: match, target: score_report, target_input: match}
+  - {source: artifact-report_assets, source_output: report_assets, target: score_report, target_input: report_assets}
+  - {source: artifact-min_overlap, source_output: min_overlap, target: score_report, target_input: min_overlap}
+  - {source: artifact-keep_ambiguous, source_output: keep_ambiguous, target: score_report, target_input: keep_ambiguous}
+  - {source: artifact-keep_multiallelic, source_output: keep_multiallelic, target: score_report, target_input: keep_multiallelic}
+
+orchestrator_target: {kind: local, working_directory: horus_workflow_results}
