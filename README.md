@@ -118,11 +118,11 @@ Native Horus ports of nf-core pipelines, with the same containers, command lines
 
 Native Horus ports of community Nextflow pipelines outside nf-core, with the same containers, command lines and resources as the Nextflow original.
 
-| ID | Workflow | Description |
-|---|---|---|
-| W-69 | [sanger-tol/sequencecomposition](workflows/community-ports/w01-sequencecomposition/README.md) | sanger-tol/sequencecomposition 1.3.0 test route as native tasks: fasta_windows base and k-mer composition over fixed windows of an assembly, then bgzip and tabix-indexed bedGraph tracks |
-| W-70 | [PGS Catalog Calculator](workflows/community-ports/w02-pgsc-calc/README.md) | pgscatalog/pgsc_calc 2.3.0 test route as native tasks: scoring file formatting, PLINK 2 variant relabelling and matching per target, scoring per file, aggregation and the Quarto report |
-| W-71 | [phac-nml/speciesabundance](workflows/community-ports/w03-speciesabundance/README.md) | phac-nml/speciesabundance 2.3.0 test route as native tasks: fastp, Kraken2, Bracken, the unclassified-read adjustment, top-N species and Krona per sample, then a merged table and a failure report |
+| ID | Workflow | Run | Description |
+|---|---|---|---|
+| W-69 | [sanger-tol/sequencecomposition](workflows/community-ports/w01-sequencecomposition/README.md) | [![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/sanger-tol-sequencecomposition-669c18?utm_source=github&utm_medium=readme_badge&utm_content=sequencecomposition) | sanger-tol/sequencecomposition 1.3.0 test route as native tasks: fasta_windows base and k-mer composition over fixed windows of an assembly, then bgzip and tabix-indexed bedGraph tracks |
+| W-70 | [PGS Catalog Calculator](workflows/community-ports/w02-pgsc-calc/README.md) | [![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/pgs-catalog-calculator-50dc7f?utm_source=github&utm_medium=readme_badge&utm_content=pgsc_calc) | pgscatalog/pgsc_calc 2.3.0 test route as native tasks: scoring file formatting, PLINK 2 variant relabelling and matching per target, scoring per file, aggregation and the Quarto report |
+| W-71 | [phac-nml/speciesabundance](workflows/community-ports/w03-speciesabundance/README.md) | [![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/phac-nml-speciesabundance-ccd1ea?utm_source=github&utm_medium=readme_badge&utm_content=speciesabundance) | phac-nml/speciesabundance 2.3.0 test route as native tasks: fastp, Kraken2, Bracken, the unclassified-read adjustment, top-N species and Krona per sample, then a merged table and a failure report |
 
 ### Chemistry
 

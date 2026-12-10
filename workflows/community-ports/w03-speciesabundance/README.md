@@ -1,5 +1,7 @@
 # W-71 · phac-nml/speciesabundance (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/phac-nml-speciesabundance-ccd1ea?utm_source=github&utm_medium=readme_badge&utm_content=speciesabundance)
+
 Species abundance from short reads with Kraken2 and Bracken: a native port of phac-nml/speciesabundance 2.3.0 by Aaron Petkau, Eric Marinier, Kyla Cochrane and Steven Sutcliffe, Public Health Agency of Canada National Microbiology Laboratory (MIT license).
 
 ![Domain: community ports](https://img.shields.io/badge/domain-community--ports-green)

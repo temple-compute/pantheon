@@ -1,5 +1,7 @@
 # W-70 · PGS Catalog Calculator (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/pgs-catalog-calculator-50dc7f?utm_source=github&utm_medium=readme_badge&utm_content=pgsc_calc)
+
 Polygenic scores for target genotypes from PGS Catalog scoring files: a native port of pgscatalog/pgsc_calc 2.3.0 by Benjamin Wingfield, Samuel Lambert, Laurent Gil and the PGS Catalog team, University of Cambridge and EMBL-EBI (Apache-2.0 license).
 
 ![Domain: community ports](https://img.shields.io/badge/domain-community--ports-green)
