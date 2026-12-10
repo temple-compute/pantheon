@@ -1,0 +1,214 @@
+kind: horus_workflow
+name: sanger-tol sequencecomposition
+
+# Native port of sanger-tol/sequencecomposition 1.3.0, the route
+# `nextflow run sanger-tol/sequencecomposition -r 1.3.0 -profile test,docker`
+# runs on one assembly (--fasta): GUNZIP, SAMTOOLS_FAIDX, FASTAWINDOWS over
+# --window_size windows, then BGZIPTABIX on every column and k-mer table that
+# assets/fasta_windows.csv lists (BGZIPTABIX_COL and BGZIPTABIX_ALL, one task
+# here). Images, rendered command lines (ext.args and ext.prefix from
+# conf/modules.config) and per-process cpus/memory are the executed ones.
+# conf/base.config scales FASTAWINDOWS with the assembly (1 cpu per Gbp,
+# 100 MB per 40 Mbp); the values below are the test assembly's.
+#
+# Every command writes its script to /tmp/.command.sh and runs it under
+# `bash -C -e -u -o pipefail`, the pipeline's process.shell (BGZIPTABIX reads
+# a process substitution; wave images link /bin/sh to dash).
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB), the smallest type
+# it offers, fits the largest request (1 cpu / 1 GB). To run on this machine
+# instead, set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
+_target: &target
+  ref: node
+
+# Containers (.command.run docker lines); `user: host` runs them as the
+# calling user, as Nextflow's `-u $(id -u):$(id -g)` does.
+_img:
+  coreutils: &coreutils {kind: docker, user: host, image: "community.wave.seqera.io/library/coreutils_grep_gzip_lbzip2_pruned:838ba80435a629f8"}
+  samtools: &samtools {kind: docker, user: host, image: "community.wave.seqera.io/library/htslib_samtools:1.23.1--5b6bb4ede7e612e5"}
+  fasta_windows: &fasta_windows {kind: docker, user: host, image: "quay.io/biocontainers/fasta_windows:0.2.4--hec16e2b_0"}
+  htslib: &htslib {kind: docker, user: host, image: "community.wave.seqera.io/library/htslib:1.21--ff8e28a189fbecaa"}
+
+# trace.txt: 1 cpu, 50-100 MB (memory_gb is whole GiB), 30 min (1 h FASTAWINDOWS).
+_res:
+  single: &single {cpus: 1, memory_gb: 1, walltime: "00:30:00"}
+  windows: &windows {cpus: 1, memory_gb: 1, walltime: "01:00:00"}
+
+_art:
+  - &a_fasta {id: fasta, name: Assembly, kind: string, path: params/fasta.txt}
+  - &a_window_size {id: window_size, name: Window size, kind: number, path: params/window_size.json}
+  - &a_csv {id: fasta_windows_csv, name: Output selection, kind: file, path: upstream/assets/fasta_windows.csv}
+  - &a_download {id: download, name: Downloaded assembly, kind: folder, path: work/download/}
+  - &a_unzipped {id: unzipped, name: Assembly, kind: folder, path: work/fasta/}
+  - &a_fai {id: fai, name: Assembly index, kind: folder, path: work/faidx/}
+  - &a_windows {id: windows, name: fasta_windows tables, kind: folder, path: work/fasta_windows/}
+  - &a_results {id: results, name: Sequence composition, kind: folder, path: results/}
+
+artifacts:
+  - <<: *a_fasta
+    description: >-
+      Assembly FASTA, plain or gzipped: a URL or a path (--fasta). Default: the
+      test profile's assembly (Laetiporus sulphureus, GCA_927399515.2).
+    value: "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/927/399/515/GCA_927399515.2_gfLaeSulp1.2/GCA_927399515.2_gfLaeSulp1.2_genomic.fna.gz"
+    pattern: '[^"`$\\ ]+'
+  - <<: *a_window_size
+    description: Window length in bp (--window_size).
+    value: 1000
+  - <<: *a_csv
+    description: The pipeline's assets/fasta_windows.csv (MIT), which picks the columns and tables to index.
+
+tasks:
+  - kind: horus_task
+    id: fetch_fasta
+    name: Fetch the assembly
+    inputs: [*a_fasta]
+    outputs: [*a_download]
+    executor: {kind: shell}
+    runtime:
+      kind: python_script
+      script: scripts/fetch.py
+      python: python3 # stdlib only
+      args: --src ${fasta} --out ${download}
+    target: *target
+
+  # PARAMS_CHECK: plain assemblies skip GUNZIP; the file is copied through.
+  - kind: horus_task
+    id: gunzip
+    name: GUNZIP
+    inputs: [*a_download]
+    outputs: [*a_unzipped]
+    resources: *single
+    executor: *coreutils
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${unzipped} && mkdir -p ${unzipped} && cd ${unzipped}
+        src=$$(ls -d ${download}/*)
+        name=$$(basename $$src)
+        if [ "$${name%.gz}" = "$$name" ]; then
+            cp $$src $$name
+        else
+            ln -s $$src $$name
+            # Not calling gunzip itself because it creates files
+            # with the original group ownership rather than the
+            # default one for that user / the work directory
+            gzip \
+                -cd \
+                 \
+                $$name \
+                > $${name%.gz}
+            rm $$name
+        fi
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  - kind: horus_task
+    id: samtools_faidx
+    name: SAMTOOLS_FAIDX
+    inputs: [*a_unzipped]
+    outputs: [*a_fai]
+    resources: *single
+    executor: *samtools
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${fai} && mkdir -p ${fai} && cd ${fai}
+        fasta=$$(basename $$(ls -d ${unzipped}/*))
+        ln -s ${unzipped}/$$fasta $$fasta
+        samtools \
+            faidx \
+            $$fasta \
+
+        rm $$fasta
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  # meta.id is the file name without .gz and its last extension.
+  - kind: horus_task
+    id: fastawindows
+    name: FASTAWINDOWS
+    inputs: [*a_unzipped, *a_window_size]
+    outputs: [*a_windows]
+    resources: *windows
+    executor: *fasta_windows
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${windows} && mkdir -p ${windows} && cd ${windows}
+        fasta=$$(basename $$(ls -d ${unzipped}/*))
+        ln -s ${unzipped}/$$fasta $$fasta
+        rm -rf fw_out
+        env RAYON_NUM_THREADS=${task.resources.cpus} \
+        fasta_windows \
+            -w ${window_size} \
+            --fasta $$fasta \
+            --output $${fasta%.*}
+        rm $$fasta
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  # One BGZIPTABIX per row of fasta_windows.csv: `freq` rows cut one column
+  # of the frequency table into a bedGraph, the k-mer rows index the whole
+  # table. max_length (the longest sequence in the .fai) picks the index
+  # kinds; ext.prefix is <id>.<filename>.<window label>.
+  - kind: horus_task
+    id: bgziptabix
+    name: BGZIPTABIX
+    inputs: [*a_windows, *a_fai, *a_csv, *a_window_size]
+    outputs: [*a_results]
+    resources: *single
+    executor: *htslib
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        rm -rf ${results} && mkdir -p ${results}
+        fai=$$(ls -d ${fai}/*.fai)
+        fasta=$$(basename $$fai .fai)
+        id=$${fasta%.*}
+        max_seq_length=$$(cut -f2 $$fai | sort -n | tail -n 1)
+        ws=${window_size}
+        if [ $$(( ws % 1000 )) -eq 0 ]; then label=$$(( ws / 1000 ))k; else label=$${ws}bp; fi
+        while IFS=, read -r channel column subdir filename || [ -n "$$channel" ]; do
+            mkdir -p ${results}/$$subdir && cd ${results}/$$subdir
+            input=$${id}_$${channel}_windows.tsv
+            prefix=$$id.$$filename.$$label
+            ln -sf ${windows}/fw_out/$$input $$input
+            if [ "$$channel" = freq ]; then
+                bgzip --threads ${task.resources.cpus} --index  <(cut -f1-3,$$column $$input | tail -n+2) --output $$prefix.bedGraph.gz
+                [[ $$max_seq_length -lt $$(( 2 ** 29 )) ]] && tabix --threads ${task.resources.cpus} --preset bed $$prefix.bedGraph.gz
+                [[ $$max_seq_length -lt $$(( 2 ** 32 )) ]] && tabix --threads ${task.resources.cpus} --csi --preset bed $$prefix.bedGraph.gz
+            else
+                bgzip --threads ${task.resources.cpus} --index  $$input --output $$prefix.tsv.gz
+                [[ $$max_seq_length -lt $$(( 2 ** 29 )) ]] && tabix --threads ${task.resources.cpus} --preset bed --skip-lines 1 $$prefix.tsv.gz
+                [[ $$max_seq_length -lt $$(( 2 ** 32 )) ]] && tabix --threads ${task.resources.cpus} --csi --preset bed --skip-lines 1 $$prefix.tsv.gz
+            fi
+            rm $$input
+        done < ${fasta_windows_csv}
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+edges:
+  - {source: artifact-fasta, source_output: fasta, target: fetch_fasta, target_input: fasta}
+  - {source: fetch_fasta, source_output: download, target: gunzip, target_input: download}
+  - {source: gunzip, source_output: unzipped, target: samtools_faidx, target_input: unzipped}
+  - {source: gunzip, source_output: unzipped, target: fastawindows, target_input: unzipped}
+  - {source: artifact-window_size, source_output: window_size, target: fastawindows, target_input: window_size}
+  - {source: fastawindows, source_output: windows, target: bgziptabix, target_input: windows}
+  - {source: samtools_faidx, source_output: fai, target: bgziptabix, target_input: fai}
+  - {source: artifact-fasta_windows_csv, source_output: fasta_windows_csv, target: bgziptabix, target_input: fasta_windows_csv}
+  - {source: artifact-window_size, source_output: window_size, target: bgziptabix, target_input: window_size}
+
+orchestrator_target: {kind: local, working_directory: horus_workflow_results}
