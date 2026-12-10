@@ -1,5 +1,7 @@
 # W-49 · nf-core/rnaseq (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-rnaseq-53d4f3?utm_source=github&utm_medium=readme_badge&utm_content=rnaseq)
+
 RNA-seq QC, alignment and quantification: a native port of nf-core/rnaseq 3.27.0.
 
 ![Domain: nf-core ports](https://img.shields.io/badge/domain-nf--core--ports-green)

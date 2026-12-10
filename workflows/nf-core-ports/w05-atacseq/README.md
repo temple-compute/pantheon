@@ -1,5 +1,7 @@
 # W-52 · nf-core/atacseq (native port)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-atacseq-d98a7d?utm_source=github&utm_medium=readme_badge&utm_content=atacseq)
+
 ATAC-seq alignment, peak calling and QC: a native port of nf-core/atacseq 2.1.2.
 
 ![Domain: nf-core ports](https://img.shields.io/badge/domain-nf--core--ports-green)
