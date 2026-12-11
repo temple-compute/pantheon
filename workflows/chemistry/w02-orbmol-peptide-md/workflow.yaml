@@ -27,12 +27,23 @@ _tools_env: &tools_env
     - "openmm==8.6.1"
     - "ase>=3.25"
 
-# One L4-class GPU.
+# One L4 GPU: the whole of the managed node below, less memory for the OS.
 _gpu: &gpu
   cpus: 4
   gpus: 1
-  memory_gb: 16
+  memory_gb: 12
   walltime: "08:00:00"
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4),
+# booted from the GPU image (driver, CUDA, uv). To run on this machine
+# instead, set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
+_target: &target
+  ref: node
 
 artifacts:
   - id: peptide
@@ -130,8 +141,7 @@ tasks:
       kind: python_script
       script: scripts/prepare.py
       args: --pdb ${peptide} --padding ${padding_A} --system ${system} --protein ${protein}
-    target:
-      kind: local
+    target: *target
 
   - kind: horus_task
     id: relax
@@ -149,8 +159,7 @@ tasks:
       kind: python_script
       script: scripts/orbmol.py
       args: relax --structure ${system} --steps ${relax_steps} --fmax ${fmax} --out ${relaxed}
-    target:
-      kind: local
+    target: *target
 
   - kind: horus_task
     id: md
@@ -176,8 +185,7 @@ tasks:
         --temperature ${temperature_K} --timestep ${timestep_fs}
         --steps ${md_steps} --save-every ${save_every}
         --traj ${trajectory} --thermo ${thermo} --summary ${md_summary}
-    target:
-      kind: local
+    target: *target
 
   - kind: horus_task
     id: analyze
@@ -198,8 +206,7 @@ tasks:
       args: >-
         --traj ${trajectory} --protein ${protein} --thermo ${thermo}
         --summary ${md_summary} --csv ${analysis} --out ${report}
-    target:
-      kind: local
+    target: *target
 
 edges:
   - {source: artifact-peptide, source_output: peptide, target: prepare, target_input: peptide}
