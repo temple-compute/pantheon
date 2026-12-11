@@ -26,6 +26,7 @@
  "workflows/bioexcel_building_blocks/w23-cavity-analysis": {"text": ["W-31 · BIOEXCEL", "Ensemble", "Cavity Analysis", "fpocket · parallel map · ranking"], "logo": "own", "photo": "photo-1630189174104-b6ddd0c885be"},
  "workflows/bioinformatics/w01-flu-segments-starter": {"text": ["W-43 · BIOINFORMATICS", "Influenza", "Segments Starter", "FASTA · QC · protein · report"], "photo": "photo-1579781403337-de692320718a"},
  "workflows/chemistry/w01-uma-nitro-md": {"text": ["W-45 · CHEMISTRY", "UMA Nitro", "Molecular Dynamics", "UMA · fairchem · ASE · Langevin NVT"], "photo": "photo-1769129476922-4d2dae18cfdf"},
+ "workflows/chemistry/w02-orbmol-peptide-md": {"text": ["W-72 · CHEMISTRY", "OrbMol", "Peptide MD", "OrbMol-v2 · PDBFixer · OpenMM · ASE"], "photo": "photo-1512138664757-360e0aad5132"},
  "workflows/clinical-trials/w01-protocol-stress-test": {"text": ["W-40 · CLINICAL TRIALS", "Protocol", "Stress-Test", "Eligibility criteria · cohort impact"], "photo": "photo-1758691461990-03b49d969495"},
  "workflows/community-ports/w01-sequencecomposition": {"text": ["W-69 · SANGER-TOL", "sequencecomposition", "Genome composition", "fasta_windows · samtools · tabix"], "photo": "photo-1641903202531-bfa6bf0c6419"},
  "workflows/community-ports/w02-pgsc-calc": {"text": ["W-70 · PGS CATALOG", "pgsc_calc", "Polygenic scores", "pgscatalog-utils · PLINK 2 · Quarto"], "logo": "own", "photo": "photo-1528642474498-1af0c17fd8c3"},
