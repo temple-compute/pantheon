@@ -124,6 +124,7 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | ID | Workflow | Description |
 |---|---|---|
 | W-45 | [UMA Nitro Molecular Dynamics](workflows/chemistry/w01-uma-nitro-md/README.md) | Relax any structure and run NVT MD with Meta's UMA potential in its fast single-GPU UMA Nitro mode; reports the mode that ran and ns/day |
+| W-72 | [OrbMol Peptide MD](workflows/chemistry/w02-orbmol-peptide-md/README.md) | Solvate a peptide (CLN025 chignolin by default) and run explicit-water NVT MD with Orbital's open OrbMol-v2 potential; tracks Cα RMSD to the input fold, radius of gyration and native contacts |
 
 ### Materials
 
