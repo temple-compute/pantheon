@@ -6,7 +6,7 @@ Solvate a peptide, run explicit-water molecular dynamics with Orbital's open Orb
 
 ## Overview
 
-Every atom, peptide and water alike, moves under [OrbMol-v2](https://huggingface.co/Orbital-Materials/orbmol-v2) (orb-models 0.7.0, Orbital, Apache-2.0). It is a conservative potential trained on OMol25 and OPoly26 at the ωB97M-V/def2-TZVPD level, with learned charges and particle-mesh-Ewald electrostatics. No classical force field is involved. The example is chignolin CLN025 (PDB 5AWL), the ten-residue β-hairpin from Orbital's OrbMol-v4 post. It runs at 340 K, starts from the crystal fold and is scored the same way the post scores it: Cα RMSD to 5AWL, where folded means below 2 Å. The workflow has 4 tasks.
+Every atom, peptide and water alike, moves under [OrbMol-v2](https://huggingface.co/Orbital-Materials/orbmol-v2) (orb-models 0.7.0, Orbital, Apache-2.0), a conservative potential trained on OMol25 and OPoly26 at the ωB97M-V/def2-TZVPD level, with learned charges and particle-mesh-Ewald electrostatics. The example is chignolin CLN025 (PDB 5AWL), the ten-residue β-hairpin from Orbital's OrbMol-v4 post, at 340 K from its crystal fold, scored as the post scores it: Cα RMSD to 5AWL, folded below 2 Å. The workflow has 4 tasks.
 
 ## Pipeline
 
