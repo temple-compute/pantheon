@@ -20,6 +20,7 @@ import argparse
 import csv
 import json
 import os
+import shutil
 import sys
 import sysconfig
 import time
@@ -53,6 +54,9 @@ def load(path: Path):
     atoms.info["charge"] = int(atoms.info.get("charge", 0))
     atoms.info["spin"] = int(atoms.info.get("spin", 1))
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cpu" and shutil.which("nvidia-smi"):
+        # A torch build the driver can't run would grind on CPU until walltime.
+        raise RuntimeError("an NVIDIA GPU is present but torch cannot use it (CUDA driver/wheel mismatch)")
     model, adapter = pretrained.orbmol_v2(device=device, compile=COMPILE)
     atoms.calc = ORBCalculator(model, atoms_adapter=adapter, device=device)
     print(f"OrbMol {MODEL} device={device} compile={COMPILE} atoms={len(atoms)} "
