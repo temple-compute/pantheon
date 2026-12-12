@@ -8,7 +8,7 @@ Germline variant calling from paired FASTQ: a native port of nf-core/sarek 3.12.
 
 ## Overview
 
-Runs the route `nextflow run nf-core/sarek -r 3.12.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: interval preparation, BWA index, FastQC and bwa mem per lane, GATK MarkDuplicates, base quality recalibration, mosdepth and samtools stats on both CRAMs, Strelka germline calling, bcftools stats, vcftools and MultiQC. Per-lane steps map over lane meta files and per-sample steps over sample meta files, so samplesheets with more samples and lanes work too. The samplesheet split builds sarek's read group (flowcell from the FASTQ header). The workflow has 22 tasks (14 maps). Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
+Runs the route `nextflow run nf-core/sarek -r 3.12.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: interval preparation, BWA index, FastQC and bwa mem per lane, GATK MarkDuplicates, base quality recalibration, mosdepth and samtools stats on both CRAMs, Strelka germline calling, bcftools stats, vcftools and MultiQC. Per-lane steps map over lane meta files and per-sample steps over sample meta files, so samplesheets with more samples and lanes work too. The samplesheet split builds sarek's read group (flowcell from the FASTQ header). An interval_list with several intervals runs BaseRecalibrator, ApplyBQSR and Strelka per interval and merges them with GatherBQSRReports, samtools merge and MergeVcfs, as sarek does. The workflow has 23 tasks (15 maps). Every task runs on one managed m7i.xlarge node (4 vCPU, 16 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Pipeline
 
@@ -19,9 +19,10 @@ bwamem1_index                      genome.fasta ──► work/bwa_index/bwa/
 fastqc[*], bwamem1_mem[*]          per lane ──► results/reports/fastqc/, work/mapped/<sample>-<lane>.sorted.bam
 markduplicates[*]                  lanes of a sample ──► results/preprocessing/markduplicates/<sample>.md.cram (+ metrics)
 md_samtools_stats, md_mosdepth     ──► results/reports/samtools/, results/reports/mosdepth/
-baserecalibrator, applybqsr        ──► results/preprocessing/recal_table/, results/preprocessing/recalibrated/<sample>.recal.cram
+baserecalibrator, applybqsr        per interval, then gathered ──► results/preprocessing/recal_table/, results/preprocessing/recalibrated/<sample>.recal.cram
 recal_samtools_stats, recal_mosdepth
-strelka_single[*]                  ──► results/variant_calling/strelka/<sample>.strelka.{variants,genome}.vcf.gz
+strelka_single[*]                  per interval ──► work/strelka/
+merge_strelka[*]                   MergeVcfs ──► results/variant_calling/strelka/<sample>.strelka.{variants,genome}.vcf.gz
 bcftools_stats, vcftools (TsTv count, TsTv qual, FILTER summary)
 multiqc                            ──► results/multiqc/multiqc_report.html
 ```
@@ -40,13 +41,13 @@ multiqc                            ──► results/multiqc/multiqc_report.html
 - `results/reports/`: FastQC, samtools stats, mosdepth, bcftools stats and vcftools tables.
 - `results/multiqc/`: the MultiQC report and its data tables.
 
-The VCF records, samtools stats (including the read checksums of both CRAMs), mosdepth, bcftools and vcftools outputs, FastQC data and the MultiQC tables match the Nextflow run. VCF headers differ only in `##fileDate`, `##startTime` (run date) and `##reference` (absolute path). The MultiQC report has no software versions, workflow summary or methods sections, which nf-core builds from Nextflow run metadata.
+The VCF records, samtools stats (including the read checksums of both CRAMs), mosdepth, bcftools and vcftools outputs, FastQC data and the MultiQC tables match the Nextflow run, with the test interval_list and with a two-interval split of it. VCF headers differ only in `##fileDate`, `##startTime` (run date) and `##reference` (absolute path). The MultiQC report has no software versions, workflow summary or methods sections, which nf-core builds from Nextflow run metadata.
 
 MarkDuplicates gets a sample's lanes in samplesheet order. Nextflow passes them in the order bwa mem finishes, which changes from run to run. When two lanes hold the same reads, as in the test data, MarkDuplicates marks one lane's copy as duplicate, so the per-lane duplicate and BQSR tables can swap lane labels between runs of either engine. The CRAM content and the variant calls are the same either way.
 
 ## Left out
 
-The port covers the test profile's route. Not ported: other aligners (bwa-mem2, DragMap, Sentieon, Parabricks), FASTQ splitting and trimming (fastp), UMI handling, input from BAM, CRAM or spring files, tumor samples and somatic calling, variant callers other than Strelka, annotation, joint germline calling, `--wes`, per-interval scatter of BQSR and Strelka (the workflow stops with an error when the interval_list has more than one interval), intervals given as BED or `chr:start-end` (only a GATK interval_list is accepted), building missing reference indexes (`.fai`, `.dict`, known-sites `.tbi`), the `csv/` restart samplesheets and the `--skip_tools` switches. The stage task stops with an error on rows it cannot handle.
+The port covers the test profile's route. Not ported: other aligners (bwa-mem2, DragMap, Sentieon, Parabricks), FASTQ splitting and trimming (fastp), UMI handling, input from BAM, CRAM or spring files, tumor samples and somatic calling, variant callers other than Strelka, annotation, joint germline calling, `--wes`, intervals given as BED or `chr:start-end` (only a GATK interval_list is accepted), building missing reference indexes (`.fai`, `.dict`, known-sites `.tbi`), the `csv/` restart samplesheets and the `--skip_tools` switches. The stage task stops with an error on rows it cannot handle.
 
 ## Parameters
 
@@ -55,7 +56,7 @@ The port covers the test profile's route. Not ported: other aligners (bwa-mem2, 
 | `samplesheet` | `examples/samplesheet.csv` | Samples and their lanes (`--input`) |
 | `fasta_url` | test genome | Genome fasta (`--fasta`); also the read group `DS` tag |
 | `fasta_fai_url`, `dict_url` | test genome | Fasta index and sequence dictionary (`--fasta_fai`, `--dict`) |
-| `intervals_url` | `genome.interval_list` | Calling regions (`--intervals`, GATK interval_list, one interval) |
+| `intervals_url` | `genome.interval_list` | Calling regions (`--intervals`, GATK interval_list) |
 | `dbsnp_url`, `dbsnp_tbi_url` | `dbsnp_146.hg38.vcf.gz` | Known sites for BQSR (`--dbsnp`) |
 | `known_indels_url`, `known_indels_tbi_url` | `mills_and_1000G.indels.vcf.gz` | Known indels for BQSR (`--known_indels`) |
 | `seq_platform` | `ILLUMINA` | Read group `PL` (`--seq_platform`) |
