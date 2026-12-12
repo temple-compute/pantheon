@@ -1,5 +1,13 @@
 kind: horus_workflow
 name: AutoDock Vina Docking
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: c7i.4xlarge (16 vCPU, 32 GiB) is the smallest
+# type that fits the largest request (16 cpus / 32 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: c7i.4xlarge}
+
 artifacts:
   - id: ligands
     name: Candidate ligand library
@@ -121,8 +129,7 @@ tasks:
         --receptor ${receptor} --ligands ${ligands} --out ${vina_inputs}
         --pdb-id=${pdb_id} --center=${box_center}
         --size ${box_size} ${box_size} ${box_size}
-    target:
-      kind: local
+    target: {ref: node}
   - kind: horus_task
     id: dock
     name: Run AutoDock Vina
@@ -160,8 +167,7 @@ tasks:
       script: scripts/dock.py
       args: >-
         --inputs ${vina_inputs} --out ${docking_out} --exhaustiveness ${exhaustiveness} --n-poses ${n_poses} --cpu 0
-    target:
-      kind: local
+    target: {ref: node}
   - kind: horus_task
     id: summary
     name: Summarize docking energies
@@ -187,8 +193,7 @@ tasks:
       script: scripts/summary.py
       python: python3 # summary is stdlib-only; use the target's python3
       args: --docking ${docking_out} --summary ${summary} --poses ${poses}
-    target:
-      kind: local
+    target: {ref: node}
 edges:
   - source: prep
     source_output: vina_inputs

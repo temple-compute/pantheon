@@ -1,6 +1,13 @@
 kind: horus_workflow
 name: Tiny LLM From Scratch - TinyStories Pretrain and Sample
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -86,8 +93,7 @@ tasks:
         git clone -q --filter=blob:none
         https://github.com/FareedKhan-dev/train-llm-from-scratch.git $repo_dir &&
         git -C $repo_dir checkout -q bdd480a518094ca834e05ab32131dc126b522d3d
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prepare_tinystories_train
@@ -119,8 +125,7 @@ tasks:
       script: scripts/prepare_tinystories.py
       args: >-
         --split train --max_docs ${train_docs} --out $tinystories_train_h5
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prepare_tinystories_val
@@ -152,8 +157,7 @@ tasks:
       script: scripts/prepare_tinystories.py
       args: >-
         --split validation --max_docs ${val_docs} --out $tinystories_val_h5
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: train_pretrain_tiny
@@ -208,8 +212,7 @@ tasks:
         $$([ ${pretrain_steps} -gt 0 ] && echo --train_steps ${pretrain_steps}
         --warmup_steps $$(( ${pretrain_steps} / 20 + 1 ))) &&
         cp "$$(ls -t logs/pretrain_*.jsonl | head -1)" ${pretrain_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: sample_story
@@ -254,8 +257,7 @@ tasks:
         --prompt "$$(cat ${prompt.path})"
         --max_new_tokens ${max_new_tokens}
         > $sample_story_txt
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: clone_repo
