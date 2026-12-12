@@ -31,6 +31,17 @@ artifacts:
     value: 1z83
     path: params/pdb_id.txt
 
+  - id: uniprot
+    name: UniProt accession
+    description: >-
+      Reference sequence for renumbering the final structure. The default matches the
+      default PDB ID; leave it empty to find the reference with an NCBI BLAST search.
+    kind: string
+    pattern: '([A-Za-z0-9]{6,10})?'
+    max_length: 10
+    value: P00568
+    path: params/uniprot.txt
+
   - id: chain
     name: Chain
     description: Chain to keep.
@@ -594,6 +605,10 @@ tasks:
         name: Minimized structure
         kind: file
         path: results/amber_min.pdb
+      - id: uniprot
+        name: UniProt accession
+        kind: string
+        path: params/uniprot.txt
     outputs:
       - id: final_pdb
         name: Final structure
@@ -604,6 +619,7 @@ tasks:
       kind: command
       command: >-
         fix_pdb
+        $$([ -n "${uniprot}" ] && printf -- '--config {"properties":{"forced_uniprot_references":"%s"}}' "${uniprot}")
         --input_pdb_path ${amber_min_pdb}
         --output_pdb_path ${final_pdb}
     target: {ref: node}
@@ -651,6 +667,11 @@ edges:
     source_output: altlocs
     target: fix_altlocs
     target_input: altlocs
+
+  - source: artifact-uniprot
+    source_output: uniprot
+    target: fix_pdb
+    target_input: uniprot
 
   - source: artifact-minimization_steps
     source_output: minimization_steps
