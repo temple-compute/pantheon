@@ -8,7 +8,7 @@ name: Execution Path Coverage Harness
 # The `python_function` executor is NOT here: its runtime takes a live Python
 # callable (`func`), which no YAML can express. That path lives in `run.py`,
 # which loads this file and appends the task. See README.md.
-# Every task runs on one managed node that Temple Compute OS provisions for
+# Every subprocess task runs on one managed node that Temple Compute OS provisions for
 # the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
 # type that fits the largest request (4 cpus / 8 GB).
 # To run on this machine instead, set `node` to `{kind: local}`; for a
@@ -159,8 +159,8 @@ tasks:
         kind: file
         path: results/python_exec_string.json
     resources:
-      cpus: 4
-      memory_gb: 8
+      cpus: 1
+      memory_gb: 1
       walltime: "00:05:00"
     executor:
       kind: python
@@ -197,7 +197,8 @@ tasks:
                 indent=2,
             )
         del buf
-    target: {ref: node}
+    # exec() runs inside the orchestrator, so this task can't move to the node.
+    target: {kind: local}
 
 edges:
   - source: shell_command
