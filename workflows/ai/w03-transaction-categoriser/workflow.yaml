@@ -20,14 +20,16 @@ _small: &small
   memory_gb: 4
   walltime: "00:30:00"
 
-# Where tasks run. prepare_data, evaluate and report share the small CPU
-# machine; train runs on its own target. To train on an L4 GPU, point
-# `trainer` at a GPU machine and set gpus: 1 on the train task, e.g.
+# Where tasks run: managed nodes that Temple Compute OS provisions for the
+# run and destroys after it. prepare_data, evaluate and report share
+# small_cpu, m7i.large (2 vCPU, 8 GiB); train runs on trainer, m7i.xlarge
+# (4 vCPU, 16 GiB). To train on an L4 GPU, point `trainer` at a GPU machine
+# and set gpus: 1 on the train task, e.g.
 #   trainer: {kind: terraform, instance_type: g6.xlarge, gpus: 1}
 # train.py uses CUDA whenever the trainer has a GPU and records which ran.
 targets:
-  small_cpu: {kind: local}
-  trainer: {kind: local}
+  small_cpu: {kind: terraform, instance_type: m7i.large}
+  trainer: {kind: terraform, instance_type: m7i.xlarge}
 
 artifacts:
   - id: transactions_csv
