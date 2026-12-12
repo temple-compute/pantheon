@@ -107,7 +107,7 @@ def main() -> None:
         ("Device", hw["device"]),
         ("Training time", f"{s['train_seconds']:.0f} s"),
         ("Evaluation time", f"{m['seconds']:.0f} s"),
-        ("Peak GPU memory", f"{s['peak_gpu_memory_gb']} GB" if s["peak_gpu_memory_gb"] is not None else "n/a"),
+        ("Peak GPU memory", f"{s['peak_gpu_memory_gb']} GiB" if s["peak_gpu_memory_gb"] is not None else "n/a"),
         ("Versions", f"torch {hw['torch']} (CUDA {hw['cuda']}), transformers {hw['transformers']}, "
                      f"peft {hw['peft']}, bitsandbytes {hw['bitsandbytes']}"),
     ]
