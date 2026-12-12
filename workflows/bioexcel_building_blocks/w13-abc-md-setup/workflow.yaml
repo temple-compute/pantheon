@@ -158,7 +158,7 @@ artifacts:
 
   - id: process_eq10_config
     name: Eq10 energy extraction config
-    description: Parameters for extracting pressure and density from the eq10 log.
+    description: Parameters for extracting density from the eq10 log.
     kind: file
     path: configs/process_eq10.yaml
 
@@ -188,25 +188,25 @@ artifacts:
 
   - id: process_eq6_config
     name: Eq6 energy extraction config
-    description: Parameters for extracting pressure and density from the eq6 log.
+    description: Parameters for extracting density from the eq6 log.
     kind: file
     path: configs/process_eq6.yaml
 
   - id: process_eq7_config
     name: Eq7 energy extraction config
-    description: Parameters for extracting pressure and density from the eq7 log.
+    description: Parameters for extracting density from the eq7 log.
     kind: file
     path: configs/process_eq7.yaml
 
   - id: process_eq8_config
     name: Eq8 energy extraction config
-    description: Parameters for extracting pressure and density from the eq8 log.
+    description: Parameters for extracting density from the eq8 log.
     kind: file
     path: configs/process_eq8.yaml
 
   - id: process_eq9_config
     name: Eq9 energy extraction config
-    description: Parameters for extracting pressure and density from the eq9 log.
+    description: Parameters for extracting density from the eq9 log.
     kind: file
     path: configs/process_eq9.yaml
 
@@ -974,12 +974,12 @@ tasks:
 
   - kind: horus_task
     id: process_eq6
-    name: Extract eq6 pressure and density (process_mdout)
-    description: Extracts pressure and density from the eq6 sander log.
+    name: Extract eq6 density (process_mdout)
+    description: Extracts density from the eq6 sander log.
     inputs:
       - id: process_eq6_config
         name: Eq6 energy extraction config
-        description: Parameters for extracting pressure and density from the eq6 log.
+        description: Parameters for extracting density from the eq6 log.
         kind: file
         path: configs/process_eq6.yaml
       - id: eq6_log
@@ -988,9 +988,9 @@ tasks:
         path: results/sander.eq6.log
     outputs:
       - id: eq6_dat
-        name: Eq6 pressure and density (dat)
+        name: Eq6 density (dat)
         kind: file
-        path: results/sander.eq6.pressure_and_density.dat
+        path: results/sander.eq6.density.dat
     executor: *docker_executor
     runtime:
       kind: command
@@ -1063,12 +1063,12 @@ tasks:
 
   - kind: horus_task
     id: process_eq7
-    name: Extract eq7 pressure and density (process_mdout)
-    description: Extracts pressure and density from the eq7 sander log.
+    name: Extract eq7 density (process_mdout)
+    description: Extracts density from the eq7 sander log.
     inputs:
       - id: process_eq7_config
         name: Eq7 energy extraction config
-        description: Parameters for extracting pressure and density from the eq7 log.
+        description: Parameters for extracting density from the eq7 log.
         kind: file
         path: configs/process_eq7.yaml
       - id: eq7_log
@@ -1077,9 +1077,9 @@ tasks:
         path: results/sander.eq7.log
     outputs:
       - id: eq7_dat
-        name: Eq7 pressure and density (dat)
+        name: Eq7 density (dat)
         kind: file
-        path: results/sander.eq7.pressure_and_density.dat
+        path: results/sander.eq7.density.dat
     executor: *docker_executor
     runtime:
       kind: command
@@ -1152,12 +1152,12 @@ tasks:
 
   - kind: horus_task
     id: process_eq8
-    name: Extract eq8 pressure and density (process_mdout)
-    description: Extracts pressure and density from the eq8 sander log.
+    name: Extract eq8 density (process_mdout)
+    description: Extracts density from the eq8 sander log.
     inputs:
       - id: process_eq8_config
         name: Eq8 energy extraction config
-        description: Parameters for extracting pressure and density from the eq8 log.
+        description: Parameters for extracting density from the eq8 log.
         kind: file
         path: configs/process_eq8.yaml
       - id: eq8_log
@@ -1166,9 +1166,9 @@ tasks:
         path: results/sander.eq8.log
     outputs:
       - id: eq8_dat
-        name: Eq8 pressure and density (dat)
+        name: Eq8 density (dat)
         kind: file
-        path: results/sander.eq8.pressure_and_density.dat
+        path: results/sander.eq8.density.dat
     executor: *docker_executor
     runtime:
       kind: command
@@ -1241,12 +1241,12 @@ tasks:
 
   - kind: horus_task
     id: process_eq9
-    name: Extract eq9 pressure and density (process_mdout)
-    description: Extracts pressure and density from the eq9 sander log.
+    name: Extract eq9 density (process_mdout)
+    description: Extracts density from the eq9 sander log.
     inputs:
       - id: process_eq9_config
         name: Eq9 energy extraction config
-        description: Parameters for extracting pressure and density from the eq9 log.
+        description: Parameters for extracting density from the eq9 log.
         kind: file
         path: configs/process_eq9.yaml
       - id: eq9_log
@@ -1255,9 +1255,9 @@ tasks:
         path: results/sander.eq9.log
     outputs:
       - id: eq9_dat
-        name: Eq9 pressure and density (dat)
+        name: Eq9 density (dat)
         kind: file
-        path: results/sander.eq9.pressure_and_density.dat
+        path: results/sander.eq9.density.dat
     executor: *docker_executor
     runtime:
       kind: command
@@ -1330,12 +1330,12 @@ tasks:
 
   - kind: horus_task
     id: process_eq10
-    name: Extract eq10 pressure and density (process_mdout)
-    description: Extracts pressure and density from the eq10 sander log.
+    name: Extract eq10 density (process_mdout)
+    description: Extracts density from the eq10 sander log.
     inputs:
       - id: process_eq10_config
         name: Eq10 energy extraction config
-        description: Parameters for extracting pressure and density from the eq10 log.
+        description: Parameters for extracting density from the eq10 log.
         kind: file
         path: configs/process_eq10.yaml
       - id: eq10_log
@@ -1344,9 +1344,9 @@ tasks:
         path: results/sander.eq10.log
     outputs:
       - id: eq10_dat
-        name: Eq10 pressure and density (dat)
+        name: Eq10 density (dat)
         kind: file
-        path: results/sander.eq10.pressure_and_density.dat
+        path: results/sander.eq10.density.dat
     executor: *docker_executor
     runtime:
       kind: command
