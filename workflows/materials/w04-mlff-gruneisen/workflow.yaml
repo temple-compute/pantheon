@@ -8,6 +8,14 @@ name: Grüneisen Parameters
 # --- reusable blocks -------------------------------------------------------
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _env: &env
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_w63"
@@ -137,8 +145,7 @@ tasks:
       kind: python_script
       script: scripts/gruneisen.py
       args: relax --structure ${structure} --ff ${force_field} --fmax ${fmax} --out ${relaxed}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: volumes
@@ -165,8 +172,7 @@ tasks:
         --perc-vol ${perc_vol} --min-length ${min_length}
         --prefer-90-degrees ${prefer_90_degrees} --displacement ${displacement}
         --out ${displaced} --setup ${setup}
-    target:
-      kind: local
+    target: {ref: node}
 
   # One clone per displaced supercell (ground_d000.json, plus_d000.json, ...).
   - kind: horus_map
@@ -189,8 +195,7 @@ tasks:
       kind: python_script
       script: scripts/gruneisen.py
       args: static --structure ${item} --ff ${force_field} --out ${statics}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: postprocess
@@ -207,8 +212,7 @@ tasks:
       kind: python_script
       script: scripts/gruneisen.py
       args: postprocess --setup ${setup} --statics ${statics} --out ${phonopy}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gruneisen
@@ -232,8 +236,7 @@ tasks:
       args: >-
         gruneisen --setup ${setup} --phonopy ${phonopy} --mesh ${mesh} --ff ${force_field}
         --out ${gruneisen_files} --volumes ${volumes_csv} --modes ${modes_csv} --summary ${summary}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -254,8 +257,7 @@ tasks:
       args: >-
         --gruneisen ${gruneisen_files} --volumes ${volumes_csv} --modes ${modes_csv}
         --summary ${summary} --out ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}

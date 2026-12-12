@@ -7,6 +7,14 @@ name: MPMorph Amorphous Structures
 # --- reusable blocks -------------------------------------------------------
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _env: &env
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_w65"
@@ -178,8 +186,7 @@ tasks:
         pack --composition ${composition} --atoms ${target_atoms}
         --vol-per-atom ${vol_per_atom} --strain ${max_strain} --ff ${force_field}
         --out-packed ${packed} --out-grid ${volume_grid} --out-setup ${grid_setup}
-    target:
-      kind: local
+    target: {ref: node}
 
   # One clone per cell in volume_grid/ (s0 ... s4). ${eq_runs} is the clone's
   # own slot dir (eq_runs/s0/, ...).
@@ -206,8 +213,7 @@ tasks:
       args: >-
         md --structure ${item} --ff ${force_field} --temperature ${temperature_K}
         --steps ${n_steps_convergence} --out ${eq_runs}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fit_volume
@@ -235,8 +241,7 @@ tasks:
         --ff ${force_field} --temperature ${temperature_K} --steps ${n_steps_convergence}
         --out-structure ${equilibrium} --out-fit ${pv_fit}
         --out-points ${pv_points} --out-curve ${pv_curve}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: production
@@ -261,8 +266,7 @@ tasks:
         --temperature ${temperature_K} --steps ${n_steps_production}
         --out-structure ${production_cell} --out-traj ${trajectory}
         --out-thermo ${thermo} --out-rdf ${rdf_liquid}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: quench
@@ -287,8 +291,7 @@ tasks:
         --mode ${quench_mode} --steps ${quench_n_steps}
         --out-structure ${quenched} --out-cif ${quenched_cif}
         --out-summary ${quench_summary} --out-rdf ${rdf_quenched}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -314,8 +317,7 @@ tasks:
         --fit ${pv_fit} --points ${pv_points} --curve ${pv_curve} --thermo ${thermo}
         --rdf-liquid ${rdf_liquid} --rdf-quenched ${rdf_quenched}
         --quench ${quench_summary} --out ${report} --summary ${summary}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-composition, source_output: composition, target: pack, target_input: composition}

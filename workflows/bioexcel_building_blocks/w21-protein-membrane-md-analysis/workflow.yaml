@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Protein-Membrane MD Analysis
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -12,7 +20,7 @@ _docker_executor_mem: &docker_executor_mem
   image: quay.io/biocontainers/biobb_mem:5.2.2--pyhdfd78af_0
 
 _target: &target
-  kind: local
+  ref: node
 
 artifacts:
   - id: mddb_project

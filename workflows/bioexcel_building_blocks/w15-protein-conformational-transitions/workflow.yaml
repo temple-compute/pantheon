@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Protein Conformational Transitions (GOdMD)
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -115,8 +123,7 @@ tasks:
         if [ -n ${origin_pdb_id} ];
         then pdb --config '{"properties":{"pdb_code":"${origin_pdb_id}","filter":false}}' --output_pdb_path ${origin_pdb};
         else cp ${origin_structure} ${origin_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fetch_pdb_target
@@ -143,8 +150,7 @@ tasks:
         if [ -n ${target_pdb_id} ];
         then pdb --config '{"properties":{"pdb_code":"${target_pdb_id}","filter":false}}' --output_pdb_path ${target_pdb};
         else cp ${target_structure} ${target_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_chain_origin
@@ -172,8 +178,7 @@ tasks:
         --config '{"properties":{"chains":["${origin_chain}"]}}'
         --input_structure_path ${origin_pdb}
         --output_structure_path ${origin_chain_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_chain_target
@@ -201,8 +206,7 @@ tasks:
         --config '{"properties":{"chains":["${target_chain}"]}}'
         --input_structure_path ${target_pdb}
         --output_structure_path ${target_chain_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: remove_molecules_origin
@@ -230,8 +234,7 @@ tasks:
         --config '{"properties":{"molecules":[{"name":"${ligand_to_remove}"}]}}'
         --input_structure_path ${origin_chain_pdb}
         --output_molecules_path ${origin_nolig_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: godmd_prep
@@ -269,8 +272,7 @@ tasks:
         --input_pdb_target_path ${target_chain_pdb}
         --output_aln_orig_path ${origin_aln}
         --output_aln_target_path ${target_aln}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: godmd_run
@@ -324,8 +326,7 @@ tasks:
         --output_ene_path transition.godmd.ene.out
         --output_trj_path ${godmd_trj}
         --output_pdb_path ${godmd_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert
@@ -358,8 +359,7 @@ tasks:
         --input_top_path ${godmd_pdb}
         --input_traj_path ${godmd_trj}
         --output_cpptraj_path ${godmd_trj_xtc}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-target_structure

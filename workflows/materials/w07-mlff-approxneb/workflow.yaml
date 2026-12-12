@@ -7,6 +7,14 @@ name: ApproxNEB Ion Migration
 # --- reusable blocks -------------------------------------------------------
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _env: &env
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_w66"
@@ -144,8 +152,7 @@ tasks:
       kind: python_script
       script: scripts/neb.py
       args: host --structure ${host_structure} --ff ${force_field} --out ${host}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: endpoints
@@ -166,8 +173,7 @@ tasks:
       args: >-
         endpoints --host ${host} --sites ${sites} --ion ${working_ion}
         --ff ${force_field} --out ${endpoints_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: images
@@ -192,8 +198,7 @@ tasks:
         images --endpoints ${endpoints_json} --sites ${sites} --ion ${working_ion}
         --n-images ${n_images} --sd ${selective_dynamics} --chgcar ${host_chgcar}
         --out ${image_inputs} --out-hops ${hops}
-    target:
-      kind: local
+    target: {ref: node}
 
   # One clone per file in image_inputs/ (h0-1_i01.json, ...); ${image_relax}
   # is the clone's own slot dir. A failed image is dropped, as atomate2
@@ -219,8 +224,7 @@ tasks:
       kind: python_script
       script: scripts/neb.py
       args: image --structure ${item} --ion ${working_ion} --ff ${force_field} --out ${image_relax}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: barrier
@@ -247,8 +251,7 @@ tasks:
         --ion ${working_ion} --ff ${force_field} --min-images ${min_images_per_hop}
         --out-barriers ${barriers} --out-profiles ${profiles}
         --out-curve ${profile_fit} --out-json ${neb_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -270,8 +273,7 @@ tasks:
       args: >-
         --summary ${neb_json} --barriers ${barriers} --profiles ${profiles}
         --curve ${profile_fit} --out ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-host_structure, source_output: host_structure, target: host_relax, target_input: host_structure}

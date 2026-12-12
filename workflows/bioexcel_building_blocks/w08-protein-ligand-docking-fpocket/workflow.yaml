@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Protein-Ligand Docking into an fpocket Cavity
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.2xlarge (8 vCPU, 32 GiB) is the smallest
+# type that fits the largest request (8 cpus / 16 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.2xlarge}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -143,8 +151,7 @@ tasks:
       kind: command
       command: >-
         if [ -n ${pdb_id} ]; then pdb --config '{"properties":{"pdb_code":"${pdb_id}","filter":["ATOM","HETATM"]}}' --output_pdb_path ${download_pdb}; else cp ${structure} ${download_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_protein
@@ -167,8 +174,7 @@ tasks:
         extract_molecule
         --input_structure_path ${download_pdb}
         --output_molecule_path ${pdb_protein}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fpocket_run
@@ -201,8 +207,7 @@ tasks:
         --input_pdb_path ${pdb_protein}
         --output_pockets_zip ${fpocket_all_pockets}
         --output_summary ${fpocket_summary}
-    target:
-      kind: local
+    target: {ref: node}
 
   # biobb lower bounds are exclusive and must be >= 0, so the druggability window is only applied when
   # min_druggability > 0; at 0 cavities scoring 0.000 are kept, as with a volume-only filter.
@@ -246,8 +251,7 @@ tasks:
         --input_pockets_zip ${fpocket_all_pockets}
         --input_summary ${fpocket_summary}
         --output_filter_pockets_zip ${fpocket_filter_pockets}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fpocket_select
@@ -276,8 +280,7 @@ tasks:
       kind: command
       command: >-
         fpocket_select --config '{"properties":{"pocket":${pocket}}}' --input_pockets_zip ${fpocket_filter_pockets} --output_pocket_pdb ${fpocket_cavity} --output_pocket_pqr ${fpocket_pocket}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: box
@@ -302,8 +305,7 @@ tasks:
       kind: command
       command: >-
         box --config '{"properties":{"offset":${box_offset_a},"box_coordinates":true}}' --input_pdb_path ${fpocket_pocket} --output_pdb_path ${output_box}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ideal_sdf
@@ -328,8 +330,7 @@ tasks:
       kind: command
       command: >-
         if [ -n ${ligand_code} ]; then ideal_sdf --config '{"properties":{"ligand_code":"${ligand_code}"}}' --output_sdf_path ${sdf_ideal}; else cp ${ligand_sdf} ${sdf_ideal}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: babel_convert_sdf_to_pdb
@@ -357,8 +358,7 @@ tasks:
         --config ${babel_convert_sdf_to_pdb_config}
         --input_path ${sdf_ideal}
         --output_path ${ligand_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: babel_convert_pdb_to_pdbqt
@@ -386,8 +386,7 @@ tasks:
         --config ${babel_convert_pdb_to_pdbqt_config}
         --input_path ${ligand_pdb}
         --output_path ${prep_ligand}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: str_check_add_hydrogens
@@ -415,8 +414,7 @@ tasks:
         --config ${str_check_add_hydrogens_config}
         --input_structure_path ${pdb_protein}
         --output_structure_path ${prep_receptor}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: autodock_vina_run
@@ -454,8 +452,7 @@ tasks:
         --input_box_path ${output_box}
         --output_pdbqt_path ${output_vina_pdbqt}
         --output_log_path output_vina.log
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_model_pdbqt
@@ -483,8 +480,7 @@ tasks:
         --config ${extract_model_pdbqt_config}
         --input_pdbqt_path ${output_vina_pdbqt}
         --output_pdbqt_path ${output_pdbqt_model}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: babel_convert_pdbqt_to_pdb
@@ -512,8 +508,7 @@ tasks:
         --config ${babel_convert_pdbqt_to_pdb_config}
         --input_path ${output_pdbqt_model}
         --output_path ${output_pdb_model}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cat_pdb
@@ -541,8 +536,7 @@ tasks:
         --input_structure1 ${pdb_protein}
         --input_structure2 ${output_pdb_model}
         --output_structure_path ${output_structure}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: fetch_pdb

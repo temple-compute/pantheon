@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Autoencoder Collective Variables from MD
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 16 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -165,8 +173,7 @@ tasks:
         --config '{"properties":{"node_id":"irb-dev","project_id":"${train_mddb_project}","trj_format":"xtc","frames":"1-${n_frames}","selection":"backbone and .CA"}}'
         --output_top_path ${train_structure}
         --output_trj_path ${train_trajectory}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fit_train_trajectory
@@ -199,8 +206,7 @@ tasks:
         --input_traj_path ${train_trajectory}
         --input_top_path ${train_structure}
         --output_traj_path ${train_trajectory_fit}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: featurize_train_trajectory
@@ -242,8 +248,7 @@ tasks:
         --input_topology_path ${train_structure}
         --output_dataset_pt_path ${train_dataset}
         --output_stats_pt_path ${train_stats}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: build_model
@@ -272,8 +277,7 @@ tasks:
         --config '{"properties":{"model_type":"AutoEncoder","n_cvs":${n_cvs},"encoder_layers":[933,747,561,375,189],"decoder_layers":[189,375,561,747,933],"options":{"norm_in":{"mode":"min_max"},"encoder":{"activation":"relu","batchnorm":true,"dropout":0.0,"last_layer_activation":false},"decoder":{"activation":"relu","batchnorm":true,"dropout":0.0,"last_layer_activation":"sigmoid"},"optimizer":{"lr":1e-05}}}}'
         --input_stats_pt_path ${train_stats}
         --output_model_pth_path ${initial_model}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: train_model
@@ -319,8 +323,7 @@ tasks:
         --input_dataset_pt_path ${train_dataset}
         --output_model_pth_path ${trained_model}
         --output_metrics_npz_path ${training_metrics}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fetch_test_trajectory
@@ -352,8 +355,7 @@ tasks:
         --config '{"properties":{"node_id":"irb-dev","project_id":"${test_mddb_project}","trj_format":"xtc","frames":"1-${n_frames}","selection":"backbone and .CA"}}'
         --output_top_path ${test_structure}
         --output_trj_path ${test_trajectory}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fit_test_trajectory
@@ -386,8 +388,7 @@ tasks:
         --input_traj_path ${test_trajectory}
         --input_top_path ${train_structure}
         --output_traj_path ${test_trajectory_fit}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: featurize_test_trajectory
@@ -429,8 +430,7 @@ tasks:
         --input_topology_path ${test_structure}
         --output_dataset_pt_path ${test_dataset}
         --output_stats_pt_path ${test_stats}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: evaluate_model
@@ -467,8 +467,7 @@ tasks:
         --input_model_pth_path ${trained_model}
         --input_dataset_pt_path ${train_dataset}
         --output_results_npz_path ${eval_results}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: make_ndx_apo
@@ -496,8 +495,7 @@ tasks:
         --config ${make_ndx_apo_config}
         --input_structure_path ${train_structure}
         --output_ndx_path ${train_index}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: make_ndx_holo
@@ -525,8 +523,7 @@ tasks:
         --config ${make_ndx_holo_config}
         --input_structure_path ${test_structure}
         --output_ndx_path ${test_index}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_rmsf_apo
@@ -564,8 +561,7 @@ tasks:
         --input_traj_path ${train_trajectory}
         --input_index_path ${train_index}
         --output_xvg_path ${rmsf_apo}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_rmsf_holo
@@ -603,8 +599,7 @@ tasks:
         --input_traj_path ${test_trajectory}
         --input_index_path ${test_index}
         --output_xvg_path ${rmsf_holo}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: reconstruct_trajectory
@@ -641,8 +636,7 @@ tasks:
         --input_stats_pt_path ${test_stats}
         --output_traj_path ${recon_trajectory}
         --output_top_path ${recon_structure}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_rmsf_holo_recon
@@ -680,8 +674,7 @@ tasks:
         --input_traj_path ${recon_trajectory}
         --input_index_path ${test_index}
         --output_xvg_path ${rmsf_holo_recon}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: make_plumed
@@ -734,8 +727,7 @@ tasks:
         --output_model_ptc_path ${plumed_model}
         --output_plumed_dat_path ${plumed_dat}
         --output_features_dat_path ${plumed_features_dat}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-train_mddb_project

@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Coarse-Grained Protein Flexibility (FlexServ)
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -186,8 +194,7 @@ tasks:
         if [ -n ${pdb_id} ];
         then pdb --config '{"properties":{"pdb_code":"${pdb_id}","api_id":"pdbe"}}' --output_pdb_path ${downloaded_pdb};
         else cp ${structure} ${downloaded_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_atoms_ca
@@ -215,8 +222,7 @@ tasks:
         --config ${extract_atoms_ca_config}
         --input_structure_path ${downloaded_pdb}
         --output_structure_path ${ca_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: bd_run
@@ -253,8 +259,7 @@ tasks:
         --input_pdb_path ${ca_pdb}
         --output_crd_path ${bd_crd}
         --output_log_path ${bd_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_bd
@@ -293,8 +298,7 @@ tasks:
         --output_cpptraj_path ${bd_rmsd}
         --output_traj_path ${bd_xtc}
         --input_exp_path ${ca_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: dmd_run
@@ -326,8 +330,7 @@ tasks:
         --input_pdb_path ${ca_pdb}
         --output_crd_path ${dmd_crd}
         --output_log_path ${dmd_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_dmd
@@ -366,8 +369,7 @@ tasks:
         --output_cpptraj_path ${dmd_rmsd}
         --output_traj_path ${dmd_xtc}
         --input_exp_path ${ca_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: nma_run
@@ -404,8 +406,7 @@ tasks:
         --input_pdb_path ${ca_pdb}
         --output_crd_path ${nma_crd}
         --output_log_path ${nma_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_nma
@@ -444,8 +445,7 @@ tasks:
         --output_cpptraj_path ${nma_rmsd}
         --output_traj_path ${nma_xtc}
         --input_exp_path ${ca_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_zip_bd
@@ -478,8 +478,7 @@ tasks:
         --input_pdb_path ${ca_pdb}
         --input_crd_path ${bd_crd}
         --output_pcz_path ${bd_pcz}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_zip_dmd
@@ -512,8 +511,7 @@ tasks:
         --input_pdb_path ${ca_pdb}
         --input_crd_path ${dmd_crd}
         --output_pcz_path ${dmd_pcz}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_zip_nma
@@ -546,8 +544,7 @@ tasks:
         --input_pdb_path ${ca_pdb}
         --input_crd_path ${nma_crd}
         --output_pcz_path ${nma_pcz}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_unzip_bd
@@ -570,8 +567,7 @@ tasks:
         pcz_unzip
         --input_pcz_path ${bd_pcz}
         --output_crd_path ${bd_crd_uncompressed}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_unzip_dmd
@@ -594,8 +590,7 @@ tasks:
         pcz_unzip
         --input_pcz_path ${dmd_pcz}
         --output_crd_path ${dmd_crd_uncompressed}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_unzip_nma
@@ -618,8 +613,7 @@ tasks:
         pcz_unzip
         --input_pcz_path ${nma_pcz}
         --output_crd_path ${nma_crd_uncompressed}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_bd_uncompressed
@@ -658,8 +652,7 @@ tasks:
         --output_cpptraj_path ${bd_uncompressed_rmsd}
         --output_traj_path ${bd_xtc_uncompressed}
         --input_exp_path ${ca_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_dmd_uncompressed
@@ -698,8 +691,7 @@ tasks:
         --output_cpptraj_path ${dmd_uncompressed_rmsd}
         --output_traj_path ${dmd_xtc_uncompressed}
         --input_exp_path ${ca_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_nma_uncompressed
@@ -738,8 +730,7 @@ tasks:
         --output_cpptraj_path ${nma_uncompressed_rmsd}
         --output_traj_path ${nma_xtc_uncompressed}
         --input_exp_path ${ca_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_info
@@ -762,8 +753,7 @@ tasks:
         pcz_info
         --input_pcz_path ${nma_pcz}
         --output_json_path ${pcz_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_evecs
@@ -791,8 +781,7 @@ tasks:
         --config ${pcz_evecs_config}
         --input_pcz_path ${nma_pcz}
         --output_json_path ${pcz_evecs_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_animate
@@ -820,8 +809,7 @@ tasks:
         --config ${pcz_animate_config}
         --input_pcz_path ${nma_pcz}
         --output_crd_path ${proj1_crd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert_proj1
@@ -854,8 +842,7 @@ tasks:
         --input_top_path ${ca_pdb}
         --input_traj_path ${proj1_crd}
         --output_cpptraj_path ${proj1_xtc}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_bfactor_all
@@ -888,8 +875,7 @@ tasks:
         --input_pcz_path ${nma_pcz}
         --output_dat_path ${bfactor_all_dat}
         --output_pdb_path ${bfactor_all_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_bfactor_mode1
@@ -922,8 +908,7 @@ tasks:
         --input_pcz_path ${nma_pcz}
         --output_dat_path ${bfactor_mode1_dat}
         --output_pdb_path ${bfactor_mode1_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_bfactor_mode2
@@ -956,8 +941,7 @@ tasks:
         --input_pcz_path ${nma_pcz}
         --output_dat_path ${bfactor_mode2_dat}
         --output_pdb_path ${bfactor_mode2_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_bfactor_mode3
@@ -990,8 +974,7 @@ tasks:
         --input_pcz_path ${nma_pcz}
         --output_dat_path ${bfactor_mode3_dat}
         --output_pdb_path ${bfactor_mode3_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_bfactor_mode4
@@ -1024,8 +1007,7 @@ tasks:
         --input_pcz_path ${nma_pcz}
         --output_dat_path ${bfactor_mode4_dat}
         --output_pdb_path ${bfactor_mode4_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_bfactor_mode5
@@ -1058,8 +1040,7 @@ tasks:
         --input_pcz_path ${nma_pcz}
         --output_dat_path ${bfactor_mode5_dat}
         --output_pdb_path ${bfactor_mode5_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_hinges_bfactor
@@ -1087,8 +1068,7 @@ tasks:
         --config ${pcz_hinges_bfactor_config}
         --input_pcz_path ${bd_pcz}
         --output_json_path ${hinges_bfactor_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_hinges_dyndom
@@ -1116,8 +1096,7 @@ tasks:
         --config ${pcz_hinges_dyndom_config}
         --input_pcz_path ${bd_pcz}
         --output_json_path ${hinges_dyndom_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_hinges_fcte
@@ -1145,8 +1124,7 @@ tasks:
         --config ${pcz_hinges_fcte_config}
         --input_pcz_path ${bd_pcz}
         --output_json_path ${hinges_fcte_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_stiffness
@@ -1174,8 +1152,7 @@ tasks:
         --config ${pcz_stiffness_config}
         --input_pcz_path ${nma_pcz}
         --output_json_path ${stiffness_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_collectivity
@@ -1203,8 +1180,7 @@ tasks:
         --config ${pcz_collectivity_config}
         --input_pcz_path ${nma_pcz}
         --output_json_path ${pcz_collectivity_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_bd_bd
@@ -1232,8 +1208,7 @@ tasks:
         --input_pcz_path1 ${bd_pcz_1}
         --input_pcz_path2 ${bd_pcz_2}
         --output_json_path ${similarity_bd_bd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_bd_dmd
@@ -1261,8 +1236,7 @@ tasks:
         --input_pcz_path1 ${bd_pcz}
         --input_pcz_path2 ${dmd_pcz}
         --output_json_path ${similarity_bd_dmd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_bd_nma
@@ -1290,8 +1264,7 @@ tasks:
         --input_pcz_path1 ${bd_pcz}
         --input_pcz_path2 ${nma_pcz}
         --output_json_path ${similarity_bd_nma}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_bd_md
@@ -1319,8 +1292,7 @@ tasks:
         --input_pcz_path1 ${bd_pcz}
         --input_pcz_path2 ${md_pcz}
         --output_json_path ${similarity_bd_md}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_dmd_bd
@@ -1348,8 +1320,7 @@ tasks:
         --input_pcz_path1 ${dmd_pcz}
         --input_pcz_path2 ${bd_pcz}
         --output_json_path ${similarity_dmd_bd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_dmd_dmd
@@ -1377,8 +1348,7 @@ tasks:
         --input_pcz_path1 ${dmd_pcz_1}
         --input_pcz_path2 ${dmd_pcz_2}
         --output_json_path ${similarity_dmd_dmd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_dmd_nma
@@ -1406,8 +1376,7 @@ tasks:
         --input_pcz_path1 ${dmd_pcz}
         --input_pcz_path2 ${nma_pcz}
         --output_json_path ${similarity_dmd_nma}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_dmd_md
@@ -1435,8 +1404,7 @@ tasks:
         --input_pcz_path1 ${dmd_pcz}
         --input_pcz_path2 ${md_pcz}
         --output_json_path ${similarity_dmd_md}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_nma_bd
@@ -1464,8 +1432,7 @@ tasks:
         --input_pcz_path1 ${nma_pcz}
         --input_pcz_path2 ${bd_pcz}
         --output_json_path ${similarity_nma_bd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_nma_dmd
@@ -1493,8 +1460,7 @@ tasks:
         --input_pcz_path1 ${nma_pcz}
         --input_pcz_path2 ${dmd_pcz}
         --output_json_path ${similarity_nma_dmd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_nma_nma
@@ -1522,8 +1488,7 @@ tasks:
         --input_pcz_path1 ${nma_pcz_1}
         --input_pcz_path2 ${nma_pcz_2}
         --output_json_path ${similarity_nma_nma}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_nma_md
@@ -1551,8 +1516,7 @@ tasks:
         --input_pcz_path1 ${nma_pcz}
         --input_pcz_path2 ${md_pcz}
         --output_json_path ${similarity_nma_md}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_md_bd
@@ -1580,8 +1544,7 @@ tasks:
         --input_pcz_path1 ${md_pcz}
         --input_pcz_path2 ${bd_pcz}
         --output_json_path ${similarity_md_bd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_md_dmd
@@ -1609,8 +1572,7 @@ tasks:
         --input_pcz_path1 ${md_pcz}
         --input_pcz_path2 ${dmd_pcz}
         --output_json_path ${similarity_md_dmd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_md_nma
@@ -1638,8 +1600,7 @@ tasks:
         --input_pcz_path1 ${md_pcz}
         --input_pcz_path2 ${nma_pcz}
         --output_json_path ${similarity_md_nma}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_similarity_md_md
@@ -1667,8 +1628,7 @@ tasks:
         --input_pcz_path1 ${md_pcz_1}
         --input_pcz_path2 ${md_pcz_2}
         --output_json_path ${similarity_md_md}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-structure

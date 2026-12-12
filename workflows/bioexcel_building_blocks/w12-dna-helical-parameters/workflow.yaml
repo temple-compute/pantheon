@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: DNA Helical Parameters Analysis
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _docker_executor: &docker_executor
   kind: docker
   image: quay.io/biocontainers/biobb_dna:5.2.1--pyhdfd78af_0
@@ -88,8 +96,7 @@ tasks:
         --input_top_path ${top}
         --output_lis_path ${curves_lis}
         --output_cda_path ${curves_cda}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Step 2: Canal ────────────────────────────────────────────────────────────
   - kind: horus_task
@@ -305,8 +312,7 @@ tasks:
         --input_lis_file ${curves_lis}
         --output_zip_path ${canal_zip}
         && unzip -o ${canal_zip} -d "$$(dirname ${canal_rise_ser})"
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Averages: Base Pair Step parameters ─────────────────────────────────────
   - kind: horus_task
@@ -338,8 +344,7 @@ tasks:
         --input_ser_path ${canal_rise_ser}
         --output_csv_path ${avg_rise_csv}
         --output_jpg_path ${avg_rise_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_roll
@@ -370,8 +375,7 @@ tasks:
         --input_ser_path ${canal_roll_ser}
         --output_csv_path ${avg_roll_csv}
         --output_jpg_path ${avg_roll_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_twist
@@ -402,8 +406,7 @@ tasks:
         --input_ser_path ${canal_twist_ser}
         --output_csv_path ${avg_twist_csv}
         --output_jpg_path ${avg_twist_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_shift
@@ -434,8 +437,7 @@ tasks:
         --input_ser_path ${canal_shift_ser}
         --output_csv_path ${avg_shift_csv}
         --output_jpg_path ${avg_shift_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_slide
@@ -466,8 +468,7 @@ tasks:
         --input_ser_path ${canal_slide_ser}
         --output_csv_path ${avg_slide_csv}
         --output_jpg_path ${avg_slide_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_tilt
@@ -498,8 +499,7 @@ tasks:
         --input_ser_path ${canal_tilt_ser}
         --output_csv_path ${avg_tilt_csv}
         --output_jpg_path ${avg_tilt_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Averages: Base Pair (Intra) parameters ───────────────────────────────────
   - kind: horus_task
@@ -531,8 +531,7 @@ tasks:
         --input_ser_path ${canal_shear_ser}
         --output_csv_path ${avg_shear_csv}
         --output_jpg_path ${avg_shear_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_stretch
@@ -563,8 +562,7 @@ tasks:
         --input_ser_path ${canal_stretch_ser}
         --output_csv_path ${avg_stretch_csv}
         --output_jpg_path ${avg_stretch_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_stagger
@@ -595,8 +593,7 @@ tasks:
         --input_ser_path ${canal_stagger_ser}
         --output_csv_path ${avg_stagger_csv}
         --output_jpg_path ${avg_stagger_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_buckle
@@ -627,8 +624,7 @@ tasks:
         --input_ser_path ${canal_buckle_ser}
         --output_csv_path ${avg_buckle_csv}
         --output_jpg_path ${avg_buckle_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_propel
@@ -659,8 +655,7 @@ tasks:
         --input_ser_path ${canal_propel_ser}
         --output_csv_path ${avg_propel_csv}
         --output_jpg_path ${avg_propel_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_opening
@@ -691,8 +686,7 @@ tasks:
         --input_ser_path ${canal_opening_ser}
         --output_csv_path ${avg_opening_csv}
         --output_jpg_path ${avg_opening_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Averages: Axis Base Pair parameters ──────────────────────────────────────
   - kind: horus_task
@@ -724,8 +718,7 @@ tasks:
         --input_ser_path ${canal_inclin_ser}
         --output_csv_path ${avg_inclin_csv}
         --output_jpg_path ${avg_inclin_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_tip
@@ -756,8 +749,7 @@ tasks:
         --input_ser_path ${canal_tip_ser}
         --output_csv_path ${avg_tip_csv}
         --output_jpg_path ${avg_tip_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_xdisp
@@ -788,8 +780,7 @@ tasks:
         --input_ser_path ${canal_xdisp_ser}
         --output_csv_path ${avg_xdisp_csv}
         --output_jpg_path ${avg_xdisp_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_ydisp
@@ -820,8 +811,7 @@ tasks:
         --input_ser_path ${canal_ydisp_ser}
         --output_csv_path ${avg_ydisp_csv}
         --output_jpg_path ${avg_ydisp_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Averages: Groove parameters ───────────────────────────────────────────────
   - kind: horus_task
@@ -853,8 +843,7 @@ tasks:
         --input_ser_path ${canal_majd_ser}
         --output_csv_path ${avg_majd_csv}
         --output_jpg_path ${avg_majd_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_majw
@@ -885,8 +874,7 @@ tasks:
         --input_ser_path ${canal_majw_ser}
         --output_csv_path ${avg_majw_csv}
         --output_jpg_path ${avg_majw_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_mind
@@ -917,8 +905,7 @@ tasks:
         --input_ser_path ${canal_mind_ser}
         --output_csv_path ${avg_mind_csv}
         --output_jpg_path ${avg_mind_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: avg_minw
@@ -949,8 +936,7 @@ tasks:
         --input_ser_path ${canal_minw_ser}
         --output_csv_path ${avg_minw_csv}
         --output_jpg_path ${avg_minw_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Backbone: Sugar Puckering ─────────────────────────────────────────────────
   - kind: horus_task
@@ -988,8 +974,7 @@ tasks:
         --input_phaseW_path ${canal_phaseW_ser}
         --output_csv_path ${puckering_csv}
         --output_jpg_path ${puckering_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Backbone: Canonical Alpha/Gamma ───────────────────────────────────────────
   - kind: horus_task
@@ -1039,8 +1024,7 @@ tasks:
         --input_gammaW_path ${canal_gammaW_ser}
         --output_csv_path ${canonicalag_csv}
         --output_jpg_path ${canonicalag_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Backbone: BI/BII Populations ─────────────────────────────────────────────
   - kind: horus_task
@@ -1090,8 +1074,7 @@ tasks:
         --input_zetaW_path ${canal_zetaW_ser}
         --output_csv_path ${bipopulations_csv}
         --output_jpg_path ${bipopulations_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Time Series: Base Pair Step parameters ────────────────────────────────────
   - kind: horus_task
@@ -1125,8 +1108,7 @@ tasks:
         --output_zip_path ${ts_rise_zip}
         && unzip -o ${ts_rise_zip} -d "$$(dirname ${ts_rise_zip})/timeseries"
         && cp "$$(dirname ${ts_rise_zip})/timeseries/series_rise_${bp_step}_"*.csv ${ts_rise_step_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_roll
@@ -1159,8 +1141,7 @@ tasks:
         --output_zip_path ${ts_roll_zip}
         && unzip -o ${ts_roll_zip} -d "$$(dirname ${ts_roll_zip})/timeseries"
         && cp "$$(dirname ${ts_roll_zip})/timeseries/series_roll_${bp_step}_"*.csv ${ts_roll_step_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_twist
@@ -1193,8 +1174,7 @@ tasks:
         --output_zip_path ${ts_twist_zip}
         && unzip -o ${ts_twist_zip} -d "$$(dirname ${ts_twist_zip})/timeseries"
         && cp "$$(dirname ${ts_twist_zip})/timeseries/series_twist_${bp_step}_"*.csv ${ts_twist_step_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_shift
@@ -1227,8 +1207,7 @@ tasks:
         --output_zip_path ${ts_shift_zip}
         && unzip -o ${ts_shift_zip} -d "$$(dirname ${ts_shift_zip})/timeseries"
         && cp "$$(dirname ${ts_shift_zip})/timeseries/series_shift_${bp_step}_"*.csv ${ts_shift_step_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_slide
@@ -1261,8 +1240,7 @@ tasks:
         --output_zip_path ${ts_slide_zip}
         && unzip -o ${ts_slide_zip} -d "$$(dirname ${ts_slide_zip})/timeseries"
         && cp "$$(dirname ${ts_slide_zip})/timeseries/series_slide_${bp_step}_"*.csv ${ts_slide_step_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_tilt
@@ -1295,8 +1273,7 @@ tasks:
         --output_zip_path ${ts_tilt_zip}
         && unzip -o ${ts_tilt_zip} -d "$$(dirname ${ts_tilt_zip})/timeseries"
         && cp "$$(dirname ${ts_tilt_zip})/timeseries/series_tilt_${bp_step}_"*.csv ${ts_tilt_step_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Time Series: Base Pair (Intra) parameters ─────────────────────────────────
   - kind: horus_task
@@ -1330,8 +1307,7 @@ tasks:
         --output_zip_path ${ts_shear_zip}
         && unzip -o ${ts_shear_zip} -d "$$(dirname ${ts_shear_zip})/timeseries"
         && cp "$$(dirname ${ts_shear_zip})/timeseries/series_shear_${bp_step}_"*.csv ${ts_shear_bp_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_stretch
@@ -1364,8 +1340,7 @@ tasks:
         --output_zip_path ${ts_stretch_zip}
         && unzip -o ${ts_stretch_zip} -d "$$(dirname ${ts_stretch_zip})/timeseries"
         && cp "$$(dirname ${ts_stretch_zip})/timeseries/series_stretch_${bp_step}_"*.csv ${ts_stretch_bp_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_stagger
@@ -1398,8 +1373,7 @@ tasks:
         --output_zip_path ${ts_stagger_zip}
         && unzip -o ${ts_stagger_zip} -d "$$(dirname ${ts_stagger_zip})/timeseries"
         && cp "$$(dirname ${ts_stagger_zip})/timeseries/series_stagger_${bp_step}_"*.csv ${ts_stagger_bp_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_buckle
@@ -1432,8 +1406,7 @@ tasks:
         --output_zip_path ${ts_buckle_zip}
         && unzip -o ${ts_buckle_zip} -d "$$(dirname ${ts_buckle_zip})/timeseries"
         && cp "$$(dirname ${ts_buckle_zip})/timeseries/series_buckle_${bp_step}_"*.csv ${ts_buckle_bp_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_propel
@@ -1466,8 +1439,7 @@ tasks:
         --output_zip_path ${ts_propel_zip}
         && unzip -o ${ts_propel_zip} -d "$$(dirname ${ts_propel_zip})/timeseries"
         && cp "$$(dirname ${ts_propel_zip})/timeseries/series_propel_${bp_step}_"*.csv ${ts_propel_bp_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_opening
@@ -1500,8 +1472,7 @@ tasks:
         --output_zip_path ${ts_opening_zip}
         && unzip -o ${ts_opening_zip} -d "$$(dirname ${ts_opening_zip})/timeseries"
         && cp "$$(dirname ${ts_opening_zip})/timeseries/series_opening_${bp_step}_"*.csv ${ts_opening_bp_csv}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Time Series: Axis parameters ──────────────────────────────────────────────
   - kind: horus_task
@@ -1529,8 +1500,7 @@ tasks:
         --input_ser_path ${canal_inclin_ser}
         --output_zip_path ${ts_inclin_zip}
         && unzip -o ${ts_inclin_zip} -d "$$(dirname ${ts_inclin_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_tip
@@ -1557,8 +1527,7 @@ tasks:
         --input_ser_path ${canal_tip_ser}
         --output_zip_path ${ts_tip_zip}
         && unzip -o ${ts_tip_zip} -d "$$(dirname ${ts_tip_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_xdisp
@@ -1585,8 +1554,7 @@ tasks:
         --input_ser_path ${canal_xdisp_ser}
         --output_zip_path ${ts_xdisp_zip}
         && unzip -o ${ts_xdisp_zip} -d "$$(dirname ${ts_xdisp_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_ydisp
@@ -1613,8 +1581,7 @@ tasks:
         --input_ser_path ${canal_ydisp_ser}
         --output_zip_path ${ts_ydisp_zip}
         && unzip -o ${ts_ydisp_zip} -d "$$(dirname ${ts_ydisp_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Time Series: Groove parameters ────────────────────────────────────────────
   - kind: horus_task
@@ -1642,8 +1609,7 @@ tasks:
         --input_ser_path ${canal_majd_ser}
         --output_zip_path ${ts_majd_zip}
         && unzip -o ${ts_majd_zip} -d "$$(dirname ${ts_majd_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_majw
@@ -1670,8 +1636,7 @@ tasks:
         --input_ser_path ${canal_majw_ser}
         --output_zip_path ${ts_majw_zip}
         && unzip -o ${ts_majw_zip} -d "$$(dirname ${ts_majw_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_mind
@@ -1698,8 +1663,7 @@ tasks:
         --input_ser_path ${canal_mind_ser}
         --output_zip_path ${ts_mind_zip}
         && unzip -o ${ts_mind_zip} -d "$$(dirname ${ts_mind_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_minw
@@ -1726,8 +1690,7 @@ tasks:
         --input_ser_path ${canal_minw_ser}
         --output_zip_path ${ts_minw_zip}
         && unzip -o ${ts_minw_zip} -d "$$(dirname ${ts_minw_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Time Series: Backbone Torsion parameters ──────────────────────────────────
   - kind: horus_task
@@ -1755,8 +1718,7 @@ tasks:
         --input_ser_path ${canal_alphaC_ser}
         --output_zip_path ${ts_alphaC_zip}
         && unzip -o ${ts_alphaC_zip} -d "$$(dirname ${ts_alphaC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_alphaW
@@ -1783,8 +1745,7 @@ tasks:
         --input_ser_path ${canal_alphaW_ser}
         --output_zip_path ${ts_alphaW_zip}
         && unzip -o ${ts_alphaW_zip} -d "$$(dirname ${ts_alphaW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_betaC
@@ -1811,8 +1772,7 @@ tasks:
         --input_ser_path ${canal_betaC_ser}
         --output_zip_path ${ts_betaC_zip}
         && unzip -o ${ts_betaC_zip} -d "$$(dirname ${ts_betaC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_betaW
@@ -1839,8 +1799,7 @@ tasks:
         --input_ser_path ${canal_betaW_ser}
         --output_zip_path ${ts_betaW_zip}
         && unzip -o ${ts_betaW_zip} -d "$$(dirname ${ts_betaW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_gammaC
@@ -1867,8 +1826,7 @@ tasks:
         --input_ser_path ${canal_gammaC_ser}
         --output_zip_path ${ts_gammaC_zip}
         && unzip -o ${ts_gammaC_zip} -d "$$(dirname ${ts_gammaC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_gammaW
@@ -1895,8 +1853,7 @@ tasks:
         --input_ser_path ${canal_gammaW_ser}
         --output_zip_path ${ts_gammaW_zip}
         && unzip -o ${ts_gammaW_zip} -d "$$(dirname ${ts_gammaW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_deltaC
@@ -1923,8 +1880,7 @@ tasks:
         --input_ser_path ${canal_deltaC_ser}
         --output_zip_path ${ts_deltaC_zip}
         && unzip -o ${ts_deltaC_zip} -d "$$(dirname ${ts_deltaC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_deltaW
@@ -1951,8 +1907,7 @@ tasks:
         --input_ser_path ${canal_deltaW_ser}
         --output_zip_path ${ts_deltaW_zip}
         && unzip -o ${ts_deltaW_zip} -d "$$(dirname ${ts_deltaW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_epsilC
@@ -1979,8 +1934,7 @@ tasks:
         --input_ser_path ${canal_epsilC_ser}
         --output_zip_path ${ts_epsilC_zip}
         && unzip -o ${ts_epsilC_zip} -d "$$(dirname ${ts_epsilC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_epsilW
@@ -2007,8 +1961,7 @@ tasks:
         --input_ser_path ${canal_epsilW_ser}
         --output_zip_path ${ts_epsilW_zip}
         && unzip -o ${ts_epsilW_zip} -d "$$(dirname ${ts_epsilW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_zetaC
@@ -2035,8 +1988,7 @@ tasks:
         --input_ser_path ${canal_zetaC_ser}
         --output_zip_path ${ts_zetaC_zip}
         && unzip -o ${ts_zetaC_zip} -d "$$(dirname ${ts_zetaC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_zetaW
@@ -2063,8 +2015,7 @@ tasks:
         --input_ser_path ${canal_zetaW_ser}
         --output_zip_path ${ts_zetaW_zip}
         && unzip -o ${ts_zetaW_zip} -d "$$(dirname ${ts_zetaW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_chiC
@@ -2091,8 +2042,7 @@ tasks:
         --input_ser_path ${canal_chiC_ser}
         --output_zip_path ${ts_chiC_zip}
         && unzip -o ${ts_chiC_zip} -d "$$(dirname ${ts_chiC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_chiW
@@ -2119,8 +2069,7 @@ tasks:
         --input_ser_path ${canal_chiW_ser}
         --output_zip_path ${ts_chiW_zip}
         && unzip -o ${ts_chiW_zip} -d "$$(dirname ${ts_chiW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_phaseC
@@ -2147,8 +2096,7 @@ tasks:
         --input_ser_path ${canal_phaseC_ser}
         --output_zip_path ${ts_phaseC_zip}
         && unzip -o ${ts_phaseC_zip} -d "$$(dirname ${ts_phaseC_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ts_phaseW
@@ -2175,8 +2123,7 @@ tasks:
         --input_ser_path ${canal_phaseW_ser}
         --output_zip_path ${ts_phaseW_zip}
         && unzip -o ${ts_phaseW_zip} -d "$$(dirname ${ts_phaseW_zip})/timeseries"
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Stiffness ─────────────────────────────────────────────────────────────────
   - kind: horus_task
@@ -2208,8 +2155,7 @@ tasks:
         --input_ser_path ${canal_twist_ser}
         --output_csv_path ${average_stiffness_csv}
         --output_jpg_path ${average_stiffness_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: basepair_stiffness
@@ -2262,8 +2208,7 @@ tasks:
         --input_filename_twist ${ts_twist_step_csv}
         --output_csv_path ${basepair_stiffness_csv}
         --output_jpg_path ${basepair_stiffness_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Bimodality ────────────────────────────────────────────────────────────────
   - kind: horus_task
@@ -2293,8 +2238,7 @@ tasks:
         --input_csv_file ${ts_twist_step_csv}
         --output_csv_path ${bimodality_csv}
         --output_jpg_path ${bimodality_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Correlations ──────────────────────────────────────────────────────────────
   - kind: horus_task
@@ -2326,8 +2270,7 @@ tasks:
         --input_ser_path ${canal_twist_ser}
         --output_csv_path ${intraseqcorr_csv}
         --output_jpg_path ${intraseqcorr_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: interseqcorr
@@ -2358,8 +2301,7 @@ tasks:
         --input_ser_path ${canal_twist_ser}
         --output_csv_path ${interseqcorr_csv}
         --output_jpg_path ${interseqcorr_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: intrahpcorr
@@ -2412,8 +2354,7 @@ tasks:
         --input_filename_opening ${ts_opening_bp_csv}
         --output_csv_path ${intrahpcorr_csv}
         --output_jpg_path ${intrahpcorr_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: interhpcorr
@@ -2466,8 +2407,7 @@ tasks:
         --input_filename_twist ${ts_twist_step_csv}
         --output_csv_path ${interhpcorr_csv}
         --output_jpg_path ${interhpcorr_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: intrabpcorr
@@ -2528,8 +2468,7 @@ tasks:
         --input_filename_opening ${canal_opening_ser}
         --output_csv_path ${intrabpcorr_csv}
         --output_jpg_path ${intrabpcorr_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: interbpcorr
@@ -2590,8 +2529,7 @@ tasks:
         --input_filename_twist ${canal_twist_ser}
         --output_csv_path ${interbpcorr_csv}
         --output_jpg_path ${interbpcorr_jpg}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-bp_step

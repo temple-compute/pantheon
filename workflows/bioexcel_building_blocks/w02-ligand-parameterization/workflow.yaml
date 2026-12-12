@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Ligand Parameterization (GAFF / ACPype)
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -70,8 +78,7 @@ tasks:
       kind: command
       command: >-
         if [ -n ${ligand_code} ]; then ligand --config '{"properties":{"api_id":"mmb","ligand_code":"${ligand_code}"}}' --output_pdb_path ${ligand_pdb}; else cp ${ligand} ${ligand_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: add_hydrogens
@@ -96,8 +103,7 @@ tasks:
       kind: command
       command: >-
         babel_add_hydrogens --config '{"properties":{"ph":${ph},"input_format":"pdb","output_format":"mol2"}}' --input_path ${ligand_pdb} --output_path ${ligand_mol2}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: minimize_hydrogens
@@ -125,8 +131,7 @@ tasks:
         --config ${minimize_h_config}
         --input_path ${ligand_mol2}
         --output_path ${minimized_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: parameterize
@@ -164,8 +169,7 @@ tasks:
       kind: command
       command: >-
         acpype_params_gmx --config '{"properties":{"basename":"LIGparams","charge":${net_charge}}}' --input_path ${minimized_pdb} --output_path_gro ${params_gro} --output_path_itp ${params_itp} --output_path_top ${params_top}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: fetch_ligand

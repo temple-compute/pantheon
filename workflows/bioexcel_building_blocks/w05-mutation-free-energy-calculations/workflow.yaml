@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Mutation Free Energy (pmx, non-equilibrium TI)
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.2xlarge (8 vCPU, 32 GiB) is the smallest
+# type that fits the largest request (8 cpus / 16 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.2xlarge}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -220,8 +228,7 @@ tasks:
       kind: command
       command: >-
         gmx_trjconv_str_ens --config '{"properties":{"selection":"System","start":1,"end":1000,"dt":${frame_interval_ps},"output_name":"frameA","output_type":"pdb"}}' --input_traj_path ${stateA_traj} --input_top_path ${stateA_tpr} --output_str_ens_path ${stateA_frames}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_trjconv_str_ens_stateB
@@ -251,8 +258,7 @@ tasks:
       kind: command
       command: >-
         gmx_trjconv_str_ens --config '{"properties":{"selection":"System","start":1,"end":1000,"dt":${frame_interval_ps},"output_name":"frameB","output_type":"pdb"}}' --input_traj_path ${stateB_traj} --input_top_path ${stateB_tpr} --output_str_ens_path ${stateB_frames}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Model mutated structures ──────────────────────────────────────────────
 
@@ -286,8 +292,7 @@ tasks:
       command: >-
         python -c "import zipfile; zipfile.ZipFile('${stateA_frames}').extract('frameA0.pdb', '/tmp')" &&
         pmxmutate --config '{"properties":{"force_field":"amber99sb-star-ildn-mut","mutation_list":"${mutation_resnum}${mut_residue}","binary_path":"pmx"}}' --input_structure_path /tmp/frameA0.pdb --output_structure_path ${mutA_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pmxmutate_stateB
@@ -319,8 +324,7 @@ tasks:
       command: >-
         python -c "import zipfile; zipfile.ZipFile('${stateB_frames}').extract('frameB0.pdb', '/tmp')" &&
         pmxmutate --config '{"properties":{"force_field":"amber99sb-star-ildn-mut","mutation_list":"${mutation_resnum}${wt_residue}","binary_path":"pmx"}}' --input_structure_path /tmp/frameB0.pdb --output_structure_path ${mutB_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Build GROMACS topologies ──────────────────────────────────────────────
 
@@ -357,8 +361,7 @@ tasks:
         --input_pdb_path ${mutA_pdb}
         --output_gro_path ${pdb2gmxA_gro}
         --output_top_zip_path ${pdb2gmxA_top_zip}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pdb2gmx_stateB
@@ -392,8 +395,7 @@ tasks:
         --input_pdb_path ${mutB_pdb}
         --output_gro_path ${pdb2gmxB_gro}
         --output_top_zip_path ${pdb2gmxB_top_zip}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Generate hybrid topologies ────────────────────────────────────────────
 
@@ -424,8 +426,7 @@ tasks:
         --config ${pmxgentop_stateA_config}
         --input_top_zip_path ${pdb2gmxA_top_zip}
         --output_top_zip_path ${pmxA_top_zip}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pmxgentop_stateB
@@ -454,8 +455,7 @@ tasks:
         --config ${pmxgentop_stateB_config}
         --input_top_zip_path ${pdb2gmxB_top_zip}
         --output_top_zip_path ${pmxB_top_zip}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Index file for stateB dummy atoms ────────────────────────────────────
 
@@ -486,8 +486,7 @@ tasks:
         --config ${make_ndx_stateB_config}
         --input_structure_path ${pdb2gmxB_gro}
         --output_ndx_path ${indexB_ndx}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Energy minimization of stateB dummy atoms ────────────────────────────
 
@@ -528,8 +527,7 @@ tasks:
         --input_top_zip_path ${pmxB_top_zip}
         --input_ndx_path ${indexB_ndx}
         --output_tpr_path ${min_stateB_tpr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: mdrun_min_stateB
@@ -563,8 +561,7 @@ tasks:
         --output_trr_path emout_stateB.trr
         --output_edr_path ${min_stateB_edr}
         --output_log_path emout_stateB.log
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_energy_min_stateB
@@ -592,8 +589,7 @@ tasks:
         --config ${gmx_energy_min_stateB_config}
         --input_energy_path ${min_stateB_edr}
         --output_xvg_path ${min_stateB_ene_xvg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── NPT equilibration ─────────────────────────────────────────────────────
 
@@ -629,8 +625,7 @@ tasks:
         --input_gro_path ${pdb2gmxA_gro}
         --input_top_zip_path ${pmxA_top_zip}
         --output_tpr_path ${eq_stateA_tpr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: grompp_eq_stateB
@@ -664,8 +659,7 @@ tasks:
         --input_gro_path ${min_stateB_gro}
         --input_top_zip_path ${pmxB_top_zip}
         --output_tpr_path ${eq_stateB_tpr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: mdrun_eq_stateA
@@ -699,8 +693,7 @@ tasks:
         --output_trr_path eqoutA.trr
         --output_edr_path ${eq_stateA_edr}
         --output_log_path eqoutA.log
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: mdrun_eq_stateB
@@ -734,8 +727,7 @@ tasks:
         --output_trr_path eqoutB.trr
         --output_edr_path ${eq_stateB_edr}
         --output_log_path eqoutB.log
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_energy_eq_stateA
@@ -763,8 +755,7 @@ tasks:
         --config ${gmx_energy_eq_stateA_config}
         --input_energy_path ${eq_stateA_edr}
         --output_xvg_path ${eq_stateA_pd_xvg}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_energy_eq_stateB
@@ -792,8 +783,7 @@ tasks:
         --config ${gmx_energy_eq_stateB_config}
         --input_energy_path ${eq_stateB_edr}
         --output_xvg_path ${eq_stateB_pd_xvg}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Thermodynamic integration (free energy) simulations ──────────────────
 
@@ -829,8 +819,7 @@ tasks:
         --input_gro_path ${eq_stateA_gro}
         --input_top_zip_path ${pmxA_top_zip}
         --output_tpr_path ${ti_stateA_tpr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: grompp_ti_stateB
@@ -864,8 +853,7 @@ tasks:
         --input_gro_path ${eq_stateB_gro}
         --input_top_zip_path ${pmxB_top_zip}
         --output_tpr_path ${ti_stateB_tpr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: mdrun_ti_stateA
@@ -901,8 +889,7 @@ tasks:
         --output_edr_path tiA.edr
         --output_log_path tiA.log
         --output_dhdl_path ${ti_stateA_dhdl}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: mdrun_ti_stateB
@@ -938,8 +925,7 @@ tasks:
         --output_edr_path tiB.edr
         --output_log_path tiB.log
         --output_dhdl_path ${ti_stateB_dhdl}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Free energy estimation ────────────────────────────────────────────────
 
@@ -981,8 +967,7 @@ tasks:
         --input_b_xvg_zip_path ${dhdlB_zip}
         --output_result_path ${pmx_result}
         --output_work_plot_path ${pmx_work_plot}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   # gmx_trjconv_str_ens → pmxmutate

@@ -1,6 +1,13 @@
 kind: horus_workflow
 name: LLM From Scratch - Pretrain, SFT and Eval
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -91,8 +98,7 @@ tasks:
         git clone -q --filter=blob:none
         https://github.com/FareedKhan-dev/train-llm-from-scratch.git $repo_dir &&
         git -C $repo_dir checkout -q bdd480a518094ca834e05ab32131dc126b522d3d
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prepare_pretrain_val
@@ -120,8 +126,7 @@ tasks:
         --split val
         --raw_dir data/pretrain_raw
         --out $pile_dev_h5
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prepare_pretrain_train
@@ -159,8 +164,7 @@ tasks:
         --raw_dir data/pretrain_raw
         --out $pile_train_h5
         $$([ ${pretrain_max_tokens} -gt 0 ] && echo --max_tokens ${pretrain_max_tokens})
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prepare_sft_data
@@ -194,8 +198,7 @@ tasks:
         python ${repo_dir}/scripts/prepare_sft_data.py
         --context_length 1024
         --out_dir $$(dirname ${sft_train_h5})
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prepare_preference_data
@@ -234,8 +237,7 @@ tasks:
         --source both
         --max_per_source ${max_per_source}
         --out_dir $$(dirname ${preferences_train})
-    target:
-      kind: local
+    target: {ref: node}
 
   # --- Stream 4: RL prompts (GSM8K + arithmetic warm-up) ---------------------
   # Not consumed by any task in this workflow (pretrain -> SFT -> eval only).
@@ -275,8 +277,7 @@ tasks:
         PYTHONPATH=${repo_dir} HF_HOME=data/hf_cache
         python ${repo_dir}/scripts/prepare_rl_prompts.py
         --out_dir $$(dirname ${rl_prompts_train})
-    target:
-      kind: local
+    target: {ref: node}
 
   # --- Training: pretrain the base model on the Pile ------------------------
   - kind: horus_task
@@ -332,8 +333,7 @@ tasks:
         $$([ ${pretrain_steps} -gt 0 ] && echo --train_steps ${pretrain_steps}
         --warmup_steps $$(( ${pretrain_steps} / 20 + 1 ))) &&
         cp "$$(ls -t logs/pretrain_*.jsonl | head -1)" ${pretrain_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   # --- Training: instruction-tune the pretrained checkpoint (SFT) -----------
   - kind: horus_task
@@ -389,8 +389,7 @@ tasks:
         $$([ ${sft_steps} -gt 0 ] && echo --max_steps ${sft_steps}
         --warmup_steps $$(( ${sft_steps} / 20 + 1 ))) &&
         cp "$$(ls -t logs/sft_*.jsonl | head -1)" ${sft_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   # --- Evaluation: GSM8K accuracy of the SFT checkpoint ----------------------
   - kind: horus_task
@@ -427,8 +426,7 @@ tasks:
         --label sft
         --split test
         --append $eval_table
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: clone_repo
