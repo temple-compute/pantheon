@@ -21,6 +21,13 @@ _gpu: &gpu
   memory_gb: 16
   walltime: "04:00:00"
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
 artifacts:
   - id: structure
     name: Input structure
@@ -155,8 +162,7 @@ tasks:
         relax --structure ${structure} --task ${task_name}
         --charge ${charge} --spin ${spin}
         --steps ${relax_steps} --fmax ${fmax} --out ${relaxed}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: md
@@ -190,8 +196,7 @@ tasks:
         --temperature ${temperature_K} --timestep ${timestep_fs}
         --steps ${md_steps} --save-every ${save_every}
         --traj ${trajectory} --thermo ${thermo} --summary ${md_summary}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -209,8 +214,7 @@ tasks:
       script: scripts/report.py
       python: python3 # stdlib only; GPU nodes have no bare `python`
       args: --thermo ${thermo} --summary ${md_summary} --out ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
