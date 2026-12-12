@@ -8,6 +8,14 @@ name: Quasi-Harmonic Approximation
 # --- reusable blocks -------------------------------------------------------
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _env: &env
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_w64"
@@ -148,8 +156,7 @@ tasks:
       kind: python_script
       script: scripts/qha.py
       args: relax --structure ${structure} --ff ${force_field} --out ${relaxed}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: volumes
@@ -170,8 +177,7 @@ tasks:
       args: >-
         volumes --structure ${relaxed} --ff ${force_field}
         --max-strain ${max_strain} --frames ${number_of_frames} --out ${cells}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: displacements
@@ -192,8 +198,7 @@ tasks:
       args: >-
         displacements --volumes ${cells} --min-length ${min_length}
         --prefer-90-degrees ${prefer_90_degrees} --out ${displaced} --setup ${setup}
-    target:
-      kind: local
+    target: {ref: node}
 
   # One clone per displaced supercell of every volume (v00_d000.json, ...).
   - kind: horus_map
@@ -216,8 +221,7 @@ tasks:
       kind: python_script
       script: scripts/qha.py
       args: static --structure ${item} --ff ${force_field} --out ${statics}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: phonons
@@ -238,8 +242,7 @@ tasks:
       args: >-
         phonons --volumes ${cells} --setup ${setup} --statics ${statics}
         --out ${runs} --table ${volume_table}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: qha
@@ -265,8 +268,7 @@ tasks:
         qha --volumes ${cells} --phonons ${runs} --ff ${force_field} --eos ${eos_type}
         --pressure ${pressure} --ignore-imaginary ${ignore_imaginary_modes}
         --out ${qha_files} --table ${thermal} --summary ${summary}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -287,8 +289,7 @@ tasks:
       args: >-
         --qha ${qha_files} --table ${thermal} --summary ${summary}
         --volumes ${volume_table} --out ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}

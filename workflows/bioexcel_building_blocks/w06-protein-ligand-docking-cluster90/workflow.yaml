@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Protein-Ligand Docking with a Cluster90 Binding Site
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.2xlarge (8 vCPU, 32 GiB) is the smallest
+# type that fits the largest request (8 cpus / 16 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.2xlarge}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -102,8 +110,7 @@ tasks:
       kind: command
       command: >-
         pdb --config '{"properties":{"pdb_code":"${pdb_id}","filter":["ATOM","HETATM"]}}' --output_pdb_path ${download_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_molecule
@@ -126,8 +133,7 @@ tasks:
         extract_molecule
         --input_structure_path ${download_pdb}
         --output_molecule_path ${pdb_protein}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pdb_cluster_zip
@@ -148,8 +154,7 @@ tasks:
       kind: command
       command: >-
         pdb_cluster_zip --config '{"properties":{"pdb_code":"${pdb_id}","filter":["ATOM","HETATM"],"cluster":90}}' --output_pdb_zip_path ${pdb_cluster}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: bindingsite
@@ -178,8 +183,7 @@ tasks:
       kind: command
       command: >-
         bindingsite --config '{"properties":{"ligand":"${site_ligand}","matrix_name":"BLOSUM62","gap_open":-10.0,"gap_extend":-0.5,"max_num_ligands":15,"radius":5}}' --input_pdb_path ${pdb_protein} --input_clusters_zip ${pdb_cluster} --output_pdb_path ${output_bindingsite}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: box
@@ -204,8 +208,7 @@ tasks:
       kind: command
       command: >-
         box --config '{"properties":{"offset":${box_offset_a},"box_coordinates":true}}' --input_pdb_path ${output_bindingsite} --output_pdb_path ${output_box}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: ideal_sdf
@@ -230,8 +233,7 @@ tasks:
       kind: command
       command: >-
         if [ -n ${ligand_code} ]; then ideal_sdf --config '{"properties":{"ligand_code":"${ligand_code}"}}' --output_sdf_path ${sdf_ideal}; else cp ${ligand_sdf} ${sdf_ideal}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: babel_convert_sdf2pdb
@@ -259,8 +261,7 @@ tasks:
         --config ${babel_convert_sdf2pdb_config}
         --input_path ${sdf_ideal}
         --output_path ${ligand_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: babel_convert_pdb2pdbqt
@@ -288,8 +289,7 @@ tasks:
         --config ${babel_convert_pdb2pdbqt_config}
         --input_path ${ligand_pdb}
         --output_path ${prep_ligand}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: str_check_add_hydrogens
@@ -317,8 +317,7 @@ tasks:
         --config ${str_check_add_hydrogens_config}
         --input_structure_path ${pdb_protein}
         --output_structure_path ${prep_receptor}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: autodock_vina_run
@@ -360,8 +359,7 @@ tasks:
         --input_box_path ${output_box}
         --output_pdbqt_path ${output_vina_pdbqt}
         --output_log_path ${output_vina_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_model_pdbqt
@@ -389,8 +387,7 @@ tasks:
         --config ${extract_model_pdbqt_config}
         --input_pdbqt_path ${output_vina_pdbqt}
         --output_pdbqt_path ${output_pdbqt_model}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: babel_convert_pdbqt2pdb
@@ -418,8 +415,7 @@ tasks:
         --config ${babel_convert_pdbqt2pdb_config}
         --input_path ${output_pdbqt_model}
         --output_path ${output_pdb_model}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cat_pdb
@@ -448,8 +444,7 @@ tasks:
         --input_structure1 ${pdb_protein}
         --input_structure2 ${output_pdb_model}
         --output_structure_path ${output_structure}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: fetch_pdb

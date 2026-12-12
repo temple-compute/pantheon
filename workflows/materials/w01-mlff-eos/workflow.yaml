@@ -6,6 +6,14 @@ name: Equation of State
 # --- reusable blocks -------------------------------------------------------
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _env: &env
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_w60"
@@ -108,8 +116,7 @@ tasks:
       kind: python_script
       script: scripts/eos.py
       args: relax --structure ${structure} --ff ${force_field} --out ${relaxed} --out-energy ${initial_relax}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: volumes
@@ -129,8 +136,7 @@ tasks:
       args: >-
         volumes --structure ${relaxed} --max-strain ${max_strain}
         --frames ${number_of_frames} --out ${volumes}
-    target:
-      kind: local
+    target: {ref: node}
 
   # One clone per file in strained/ (v00.json, v01.json, ...); ${eos_relax} is
   # the clone's own slot dir.
@@ -154,8 +160,7 @@ tasks:
       kind: python_script
       script: scripts/eos.py
       args: fixed --structure ${item} --ff ${force_field} --out ${eos_relax}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fit
@@ -178,8 +183,7 @@ tasks:
         fit --relaxes ${eos_relax} --initial ${initial_relax}
         --out-points ${eos_points} --out-curve ${eos_curve}
         --out-fits ${eos_fits} --out-json ${eos_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -201,8 +205,7 @@ tasks:
       args: >-
         --summary ${eos_json} --points ${eos_points} --curve ${eos_curve}
         --fits ${eos_fits} --out ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}

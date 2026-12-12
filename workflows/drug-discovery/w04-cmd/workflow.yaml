@@ -19,10 +19,17 @@ name: Conventional MD Replicas (AMBER)
 # bakes them into each replica's mdin files and protocol.json).
 
 # --- reusable blocks -------------------------------------------------------
-# Every task runs on *local and carries `resources` hints, which size
+# Every task runs on *node and carries `resources` hints, which size
 # auto-provisioned targets. On a Slurm cluster, fill in partition/account
 # below and point the tasks at *cpu / *gpu_equilibrate / *gpu_produce
 # instead. A bare `mem` number is MB to Slurm.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
 _cpu: &cpu
   kind: slurm
   inner:
@@ -79,8 +86,8 @@ _tools: &tools
   python_version: "3.11"
   conda_requirements: [ambertools=26, propka=3.5, openbabel=3.2, openmm=8.6, cuda-version=12]
 
-_local: &local
-  kind: local
+_node: &node
+  ref: node
 
 artifacts:
   # --- 1. structure and ligand ----------------------------------------------
@@ -514,7 +521,7 @@ tasks:
       script: scripts/fetch_pdb.py
       python: python3
       args: --pdb-id=${pdb_id_in} --upload ${structure_upload_in} --out ${structure}
-    target: *local
+    target: *node
     skip_if_complete: true
 
   - kind: horus_task
@@ -537,7 +544,7 @@ tasks:
       args: >-
         --structure ${structure_in} --resname=${ligand_resname_in}
         --chain=${ligand_chain_in} --out ${ligand_pose}
-    target: *local
+    target: *node
     skip_if_complete: true
 
   - kind: horus_task
@@ -566,7 +573,7 @@ tasks:
         --ph ${ph_in} --protonate ${protonate_ligand_in}
         --out-mol2 ${ligand_mol2} --out-frcmod ${ligand_frcmod}
     resources: {cpus: 2, memory_gb: 8, walltime: "01:00:00"}
-    target: *local
+    target: *node
     skip_if_complete: true
 
   - kind: horus_task
@@ -610,7 +617,7 @@ tasks:
         --out-prmtop ${system_prmtop} --out-inpcrd ${system_inpcrd}
         --out-pdb ${system_pdb} --out-report ${system_report}
     resources: {cpus: 2, memory_gb: 8, walltime: "01:00:00"}
-    target: *local
+    target: *node
     skip_if_complete: true
 
   # Protein-only alternative to build_complex. In this default (ligand)
@@ -651,7 +658,7 @@ tasks:
         --out-prmtop ${protein_prmtop} --out-inpcrd ${protein_inpcrd}
         --out-pdb ${protein_pdb} --out-report ${protein_report}
     resources: {cpus: 2, memory_gb: 8, walltime: "01:00:00"}
-    target: *local
+    target: *node
     skip_if_complete: true
 
   - kind: horus_task
@@ -716,7 +723,7 @@ tasks:
         --production-script ${production_script_in}
         --live-monitor-script ${live_monitor_script_in}
         --analyze-script ${analyze_script_in} --out ${replicas}
-    target: *local
+    target: *node
     skip_if_complete: true
 
   # Fans out one clone per replica over prepare_replicas' output. A
@@ -748,7 +755,7 @@ tasks:
         kind: folder
         path: equilibrated_out/
     executor: *tools # OpenMM; with md_engine pmemd, amber.sh adds pmemd.cuda
-    target: *local
+    target: *node
     runtime:
       kind: command
       command: >-
@@ -785,7 +792,7 @@ tasks:
         kind: folder
         path: produced_out/
     executor: *tools # OpenMM; with md_engine pmemd, amber.sh adds pmemd.cuda
-    target: *local
+    target: *node
     runtime:
       kind: command
       command: >-
@@ -820,7 +827,7 @@ tasks:
         path: analyzed_out/
     executor: *tools
     resources: {cpus: 4, memory_gb: 16, walltime: "04:00:00"}
-    target: *local
+    target: *node
     runtime:
       kind: command
       command: >-
@@ -848,7 +855,7 @@ tasks:
         --n-clusters ${n_clusters_in}
         --out "$(dirname ${report_html})"
     resources: {cpus: 2, memory_gb: 8, walltime: "01:00:00"}
-    target: *local
+    target: *node
 
 edges:
   # structure and ligand

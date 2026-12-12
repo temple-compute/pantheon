@@ -8,6 +8,14 @@ name: Execution Path Coverage Harness
 # The `python_function` executor is NOT here: its runtime takes a live Python
 # callable (`func`), which no YAML can express. That path lives in `run.py`,
 # which loads this file and appends the task. See README.md.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 artifacts:
   - &alloc_mb
     id: alloc_mb
@@ -59,8 +67,7 @@ tasks:
       # while-loop, so the whole burn fits on one line.
       command: >-
         python3 -c "import json,os,sys,time;b=bytearray(${alloc_mb}<<20);[b.__setitem__(i,1) for i in range(0,len(b),4096)];t=time.monotonic()+${burn_seconds};n=sum(1 for _ in iter(lambda: pow(3,100000,99991) if time.monotonic()<t else None, None));os.makedirs(os.path.dirname('${stamp}'),exist_ok=True);json.dump({'label':'shell_command','python':sys.executable,'pid':os.getpid(),'allocated_mb':len(b)>>20,'cpu_iterations':n,'chain':['shell_command']},open('${stamp}','w'),indent=2)"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: shell_python_script
@@ -92,8 +99,7 @@ tasks:
       args: >-
         --label shell_python_script --prev ${prev} --out ${stamp}
         --mb ${alloc_mb} --seconds ${burn_seconds}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: uv_environment
@@ -133,8 +139,7 @@ tasks:
       args: >-
         --label uv_environment --prev ${prev} --out ${stamp}
         --mb ${alloc_mb} --seconds ${burn_seconds}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: python_exec_string
@@ -192,8 +197,7 @@ tasks:
                 indent=2,
             )
         del buf
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: shell_command

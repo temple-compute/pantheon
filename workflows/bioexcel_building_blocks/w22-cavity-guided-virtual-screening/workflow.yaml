@@ -6,6 +6,14 @@ name: Cavity-Guided Virtual Screening
 # dock_batch.py is only possible when the building blocks are imported rather
 # than shelled out to). Docker covers the steps that just need the fpocket
 # binary, exactly as W-13 does.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env_vs" # one env per run, shared by all tasks
@@ -175,8 +183,7 @@ tasks:
         if [ -n "${pdb_id}" ];
         then pdb --config '{"properties":{"pdb_code":"${pdb_id}","filter":["ATOM","HETATM"]}}' --output_pdb_path ${download_pdb};
         else cp ${structure} ${download_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_protein
@@ -204,8 +211,7 @@ tasks:
         --config ${extract_protein_config}
         --input_structure_path ${download_pdb}
         --output_molecule_path ${pdb_protein}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fpocket_run
@@ -238,8 +244,7 @@ tasks:
         --input_pdb_path ${pdb_protein}
         --output_pockets_zip ${all_pockets}
         --output_summary ${pockets_summary}
-    target:
-      kind: local
+    target: {ref: node}
 
   # Defaults are loose (score and druggability [0, 1], volume [500, 5000]): the
   # tighter cavity_analysis windows (score/druggability >= 0.4, volume >= 200)
@@ -284,8 +289,7 @@ tasks:
         --input_pockets_zip ${all_pockets}
         --input_summary ${pockets_summary}
         --output_filter_pockets_zip ${filtered_pockets}
-    target:
-      kind: local
+    target: {ref: node}
 
   # The bridge between cavity detection and screening. It emits the *config
   # file* that fpocket_select consumes rather than a pocket number, because the
@@ -346,8 +350,7 @@ tasks:
         --rank-by ${rank_by}
         --residue-selection=${residue_selection}
         --distance-threshold 10
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fpocket_select
@@ -380,8 +383,7 @@ tasks:
         --input_pockets_zip ${filtered_pockets}
         --output_pocket_pdb ${cavity_pdb}
         --output_pocket_pqr ${pocket_pqr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: box
@@ -409,8 +411,7 @@ tasks:
         --config ${box_config}
         --input_pdb_path ${pocket_pqr}
         --output_pdb_path ${output_box}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: str_check_add_hydrogens
@@ -440,8 +441,7 @@ tasks:
         --config '{"properties":{"charges":true,"mode":"ph","ph":"${ph}"}}'
         --input_structure_path ${pdb_protein}
         --output_structure_path ${prep_receptor}
-    target:
-      kind: local
+    target: {ref: node}
 
   # Produces the collection the `dock` map fans out over: one *sub-directory*
   # per batch, since the engine copytree's the i-th child into each clone.
@@ -484,8 +484,7 @@ tasks:
         --box ${output_box}
         --out ${ligand_batches}
         --batch-size ${batch_size}
-    target:
-      kind: local
+    target: {ref: node}
 
   # The fan-out: one clone per batch folder of ligand_batches/, each docking
   # its ligands into its own slot of results/docked/.
@@ -524,8 +523,7 @@ tasks:
         --out ${docked}
         --exhaustiveness ${exhaustiveness}
         --cpu ${task.resources.cpus}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: rank
@@ -564,8 +562,7 @@ tasks:
         --summary ${screening_summary}
         --poses ${poses}
         --top ${top_n}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-structure

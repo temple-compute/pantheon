@@ -5,6 +5,14 @@ name: Relax and Stability Screen
 
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _env: &env
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_w67"
@@ -103,8 +111,7 @@ tasks:
         references --refs ${references} --library ${structures}
         --ff ${force_field} --fmax ${fmax} --steps ${steps}
         --out-refs ${refs} --out-library ${library}
-    target:
-      kind: local
+    target: {ref: node}
 
   # One clone per structure; ${relaxed} is the clone's slot dir (relaxed/<name>/).
   - kind: horus_map
@@ -129,8 +136,7 @@ tasks:
       kind: python_script
       script: scripts/screen.py
       args: relax --structure ${item} --ff ${force_field} --fmax ${fmax} --steps ${steps} --out ${relaxed}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: hull
@@ -148,8 +154,7 @@ tasks:
       kind: python_script
       script: scripts/screen.py
       args: hull --refs ${refs} --relaxed ${relaxed} --out-csv ${screen} --out-json ${hull_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -168,8 +173,7 @@ tasks:
       script: scripts/report.py
       python: python3 # stdlib only
       args: --screen ${screen} --hull ${hull_json} --ff ${force_field} --out ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-references, source_output: references, target: references, target_input: references}

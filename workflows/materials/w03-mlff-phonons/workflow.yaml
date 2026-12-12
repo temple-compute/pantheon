@@ -7,6 +7,14 @@ name: Phonons
 # --- reusable blocks -------------------------------------------------------
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 4 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _env: &env
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_w62"
@@ -118,8 +126,7 @@ tasks:
       kind: python_script
       script: scripts/phonons.py
       args: relax --structure ${structure} --ff ${force_field} --fmax ${fmax} --out ${relaxed} --energy ${unit_static}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: displacements
@@ -142,8 +149,7 @@ tasks:
         displacements --structure ${relaxed} --min-length ${min_length}
         --prefer-90-degrees ${prefer_90_degrees} --displacement ${displacement}
         --out ${displaced} --setup ${setup}
-    target:
-      kind: local
+    target: {ref: node}
 
   # One clone per displaced supercell (d000.json, d001.json, ...).
   - kind: horus_map
@@ -166,8 +172,7 @@ tasks:
       kind: python_script
       script: scripts/phonons.py
       args: static --structure ${item} --ff ${force_field} --out ${statics}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: postprocess
@@ -192,8 +197,7 @@ tasks:
         postprocess --structure ${relaxed} --setup ${setup} --energy ${unit_static}
         --statics ${statics} --ff ${force_field}
         --out ${phonopy} --thermal ${thermal} --summary ${summary}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: report
@@ -211,8 +215,7 @@ tasks:
       kind: python_script
       script: scripts/report.py
       args: --phonopy ${phonopy} --thermal ${thermal} --summary ${summary} --out ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - {source: artifact-structure, source_output: structure, target: relax, target_input: structure}
