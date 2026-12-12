@@ -1,0 +1,265 @@
+kind: horus_workflow
+name: Fine-tune an LLM on Your Own Data with QLoRA
+# QLoRA fine-tune of a small open LLM (Qwen2.5-0.5B-Instruct by default) on a
+# JSONL chat dataset, then base model against fine-tuned adapter on a
+# held-out split, and the LoRA adapter as the artifact to download.
+
+# --- reusable blocks -------------------------------------------------------
+# environment_dir is resolved against <target dir>/<task id>/<execution id>/,
+# so ../../ puts the env at the target's root where train and evaluate share
+# it. prepare and report are standard library only and never pull torch.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w73"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: auto # torch wheels that match the node's CUDA driver (CPU if none)
+  requirements:
+    - "transformers==5.27.1"
+    - "peft==0.22.0"
+    - "bitsandbytes==0.51.0"
+    - "accelerate==1.16.0"
+
+# One L4 GPU: the whole of the managed node below, less memory for the OS.
+_gpu: &gpu
+  cpus: 4
+  gpus: 1
+  memory_gb: 12
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:10:00"
+
+_stdlib: &stdlib
+  kind: shell
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4
+# with 24 GB), booted from the GPU image (driver, CUDA, uv). To run on this
+# machine instead, set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
+_target: &target
+  ref: node
+
+artifacts:
+  - id: dataset
+    name: Training data (JSONL)
+    description: >-
+      One JSON object per line: {"messages": [...]} chats ending with the
+      assistant reply, {"prompt", "completion"} pairs, or {"instruction",
+      "input", "output"} rows. The sample is 1,200 text-to-SQL questions from
+      gretelai/synthetic_text_to_sql (Apache-2.0).
+    kind: file
+    path: examples/text_to_sql.jsonl
+
+  - id: model_name
+    name: Base model
+    description: Hugging Face id of a causal language model with a chat template.
+    kind: string
+    path: params/model_name.txt
+    value: Qwen/Qwen2.5-0.5B-Instruct
+
+  - id: eval_size
+    name: Held-out examples
+    description: Rows kept out of training to compare the base and fine-tuned models.
+    kind: number
+    path: params/eval_size.json
+    value: 100
+    min: 1
+    max: 100000
+    step: 1
+
+  - id: epochs
+    name: Epochs
+    description: Passes over the training rows.
+    kind: number
+    path: params/epochs.json
+    value: 2
+    min: 1
+    max: 20
+    step: 1
+
+  - id: learning_rate
+    name: Learning rate
+    description: Peak learning rate, cosine decay after a 5% warmup.
+    kind: number
+    path: params/learning_rate.json
+    value: 0.0002
+    min: 0.000001
+    max: 0.01
+    step: 0.000001
+
+  - id: batch_size
+    name: Batch size
+    description: Examples per optimizer step.
+    kind: number
+    path: params/batch_size.json
+    value: 16
+    min: 1
+    max: 128
+    step: 1
+
+  - id: lora_r
+    name: LoRA rank
+    description: Rank of the adapter on every linear layer; alpha is twice the rank.
+    kind: number
+    path: params/lora_r.json
+    value: 16
+    min: 1
+    max: 256
+    step: 1
+
+  - id: max_length
+    name: Max tokens
+    description: Prompt plus reply are cut to this many tokens.
+    kind: number
+    path: params/max_length.json
+    value: 512
+    min: 64
+    max: 8192
+    step: 64
+
+  - id: max_new_tokens
+    name: Max reply tokens
+    description: Longest reply each model may generate in the evaluation.
+    kind: number
+    path: params/max_new_tokens.json
+    value: 256
+    min: 8
+    max: 4096
+    step: 8
+
+  - id: seed
+    name: Seed
+    description: Seed for the held-out split, LoRA initialisation and shuffling.
+    kind: number
+    path: params/seed.json
+    value: 42
+    min: 0
+    max: 1000000
+    step: 1
+
+tasks:
+  - kind: horus_task
+    id: prepare
+    name: Check and split data
+    description: Checks every JSONL row, converts it to a chat and splits off the held-out set.
+    inputs:
+      - {id: dataset, name: Training data (JSONL), kind: file, path: examples/text_to_sql.jsonl}
+      - {id: eval_size, name: Held-out examples, kind: number, path: params/eval_size.json}
+      - {id: seed, name: Seed, kind: number, path: params/seed.json}
+    outputs:
+      - {id: train_jsonl, name: Training split, kind: file, path: data/train.jsonl}
+      - {id: eval_jsonl, name: Held-out split, kind: file, path: data/eval.jsonl}
+    resources: *small
+    executor: *stdlib
+    runtime:
+      kind: python_script
+      script: scripts/prepare.py
+      python: python3 # stdlib only; GPU nodes have no bare `python`
+      args: >-
+        --data ${dataset} --eval_size ${eval_size} --seed ${seed}
+        --train ${train_jsonl} --eval ${eval_jsonl}
+    target: *target
+
+  - kind: horus_task
+    id: train
+    name: QLoRA fine-tune
+    description: Loads the base model in 4-bit NF4 and trains a LoRA adapter on every linear layer, with the loss on the assistant replies.
+    inputs:
+      - {id: train_jsonl, name: Training split, kind: file, path: data/train.jsonl}
+      - {id: model_name, name: Base model, kind: string, path: params/model_name.txt}
+      - {id: epochs, name: Epochs, kind: number, path: params/epochs.json}
+      - {id: learning_rate, name: Learning rate, kind: number, path: params/learning_rate.json}
+      - {id: batch_size, name: Batch size, kind: number, path: params/batch_size.json}
+      - {id: lora_r, name: LoRA rank, kind: number, path: params/lora_r.json}
+      - {id: max_length, name: Max tokens, kind: number, path: params/max_length.json}
+      - {id: seed, name: Seed, kind: number, path: params/seed.json}
+    outputs:
+      - {id: adapter, name: LoRA adapter, kind: folder, path: adapter}
+      - {id: train_summary, name: Training summary, kind: file, path: logs/train_summary.json}
+    resources:
+      <<: *gpu
+      walltime: "00:45:00" # includes building the torch environment on a fresh node
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qlora.py
+      args: >-
+        train --train ${train_jsonl} --model_name ${model_name}
+        --epochs ${epochs} --learning_rate ${learning_rate} --batch_size ${batch_size}
+        --lora_r ${lora_r} --max_length ${max_length} --seed ${seed}
+        --out_adapter ${adapter} --out_summary ${train_summary}
+    target: *target
+
+  - kind: horus_task
+    id: evaluate
+    name: Base vs fine-tuned
+    description: Scores the base model and the fine-tuned adapter on the held-out split with the same prompts and greedy decoding.
+    inputs:
+      - {id: adapter, name: LoRA adapter, kind: folder, path: adapter}
+      - {id: eval_jsonl, name: Held-out split, kind: file, path: data/eval.jsonl}
+      - {id: max_length, name: Max tokens, kind: number, path: params/max_length.json}
+      - {id: max_new_tokens, name: Max reply tokens, kind: number, path: params/max_new_tokens.json}
+    outputs:
+      - {id: metrics, name: Evaluation metrics, kind: file, path: results/metrics.json}
+      - {id: samples, name: Replies side by side, kind: file, path: results/samples.jsonl}
+    resources:
+      <<: *gpu
+      walltime: "00:20:00"
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/qlora.py
+      args: >-
+        evaluate --adapter ${adapter} --eval ${eval_jsonl}
+        --max_length ${max_length} --max_new_tokens ${max_new_tokens}
+        --out_metrics ${metrics} --out_samples ${samples}
+    target: *target
+
+  - kind: horus_task
+    id: report
+    name: Fine-tuning report
+    description: One HTML page with base vs fine-tuned metrics, the loss curve, sample replies and the run's settings and hardware.
+    inputs:
+      - {id: metrics, name: Evaluation metrics, kind: file, path: results/metrics.json}
+      - {id: samples, name: Replies side by side, kind: file, path: results/samples.jsonl}
+      - {id: train_summary, name: Training summary, kind: file, path: logs/train_summary.json}
+    outputs:
+      - {id: report_html, name: Fine-tuning report, kind: file, path: results/report.html}
+    resources: *small
+    executor: *stdlib
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: --metrics ${metrics} --samples ${samples} --summary ${train_summary} --out ${report_html}
+    target: *target
+
+edges:
+  - {source: artifact-dataset, source_output: dataset, target: prepare, target_input: dataset}
+  - {source: artifact-eval_size, source_output: eval_size, target: prepare, target_input: eval_size}
+  - {source: artifact-seed, source_output: seed, target: prepare, target_input: seed}
+  - {source: prepare, source_output: train_jsonl, target: train, target_input: train_jsonl}
+  - {source: artifact-model_name, source_output: model_name, target: train, target_input: model_name}
+  - {source: artifact-epochs, source_output: epochs, target: train, target_input: epochs}
+  - {source: artifact-learning_rate, source_output: learning_rate, target: train, target_input: learning_rate}
+  - {source: artifact-batch_size, source_output: batch_size, target: train, target_input: batch_size}
+  - {source: artifact-lora_r, source_output: lora_r, target: train, target_input: lora_r}
+  - {source: artifact-max_length, source_output: max_length, target: train, target_input: max_length}
+  - {source: artifact-seed, source_output: seed, target: train, target_input: seed}
+  - {source: train, source_output: adapter, target: evaluate, target_input: adapter}
+  - {source: prepare, source_output: eval_jsonl, target: evaluate, target_input: eval_jsonl}
+  - {source: artifact-max_length, source_output: max_length, target: evaluate, target_input: max_length}
+  - {source: artifact-max_new_tokens, source_output: max_new_tokens, target: evaluate, target_input: max_new_tokens}
+  - {source: evaluate, source_output: metrics, target: report, target_input: metrics}
+  - {source: evaluate, source_output: samples, target: report, target_input: samples}
+  - {source: train, source_output: train_summary, target: report, target_input: train_summary}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
