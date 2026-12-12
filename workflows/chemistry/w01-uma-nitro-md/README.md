@@ -1,5 +1,7 @@
 # W-45 · UMA Nitro Molecular Dynamics
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/uma-nitro-molecular-dynamics-e030f0?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Relax any structure and run NVT molecular dynamics with Meta's UMA machine-learned potential in its fast UMA Nitro mode on one GPU.
 
 ![Domain: Chemistry](https://img.shields.io/badge/domain-chemistry-blue)

@@ -1,6 +1,6 @@
 # W-57 · nf-core/viralrecon (native port)
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-viralrecon-702d5d?utm_source=github&utm_medium=readme_badge&utm_content=viralrecon)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/nf-core-viralrecon-702d5d?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 SARS-CoV-2 amplicon variant calling, consensus and assembly: a native port of nf-core/viralrecon 3.0.0.
 

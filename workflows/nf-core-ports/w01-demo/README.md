@@ -1,6 +1,6 @@
 # W-48 · nf-core/demo
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-demo-a0c7ab?utm_source=github&utm_medium=readme_badge&utm_content=demo)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/nf-core-demo-a0c7ab?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 Read QC, trimming and a MultiQC report: a native port of nf-core/demo 1.2.0.
 

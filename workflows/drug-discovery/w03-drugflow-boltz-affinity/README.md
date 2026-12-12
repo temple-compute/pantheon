@@ -1,5 +1,7 @@
 # W-32 · DrugFlow + Boltz-2 Affinity
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/drugflow-design-boltz-2-affinity-2234d6?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Design new molecules for a binding pocket with DrugFlow, then score every design with Boltz-2 affinity and get a ΔG table ranked best-first.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

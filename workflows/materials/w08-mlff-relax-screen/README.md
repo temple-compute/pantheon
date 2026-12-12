@@ -1,5 +1,7 @@
 # W-67 · Relax and Stability Screen
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/relax-and-stability-screen-1353c1?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Relax a library of structures with a machine-learned potential and rank them by energy above the convex hull.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)

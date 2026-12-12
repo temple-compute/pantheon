@@ -1,6 +1,6 @@
 # W-68 · nf-core/bacass (native port)
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-bacass-816bf0?utm_source=github&utm_medium=readme_badge&utm_content=bacass)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/nf-core-bacass-816bf0?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 Bacterial genome assembly and annotation from short reads: a native port of nf-core/bacass 2.7.0.
 

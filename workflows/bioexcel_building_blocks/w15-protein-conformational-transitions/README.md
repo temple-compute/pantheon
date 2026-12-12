@@ -1,5 +1,7 @@
 # W-20 · Protein Conformational Transitions
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/protein-conformational-transitions-godmd-958136?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Compute a conformational transition pathway between two states of a protein with GOdMD (discrete MD guided by a Maxwell-demon bias), from two PDB IDs or two uploaded structures.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

@@ -1,5 +1,7 @@
 # W-66 · ApproxNEB Ion Migration
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/approxneb-ion-migration-4fa8d2?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Migration barriers of a working ion in a host crystal from a machine-learned force field.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)

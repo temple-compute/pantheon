@@ -1,5 +1,7 @@
 # W-42 · Engin Strain-to-Scale
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/engin-strain-to-scale-482dbd?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 One Engin project file in; which host, which route and which runs to do next, each with a 90% band, merged into one decision brief.
 
 ![Domain: Omics](https://img.shields.io/badge/domain-omics-blue)

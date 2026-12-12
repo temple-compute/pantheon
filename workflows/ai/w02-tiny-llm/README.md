@@ -1,5 +1,7 @@
 # W-29 · Tiny LLM From Scratch - TinyStories Pretrain & Sample
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/tiny-llm-from-scratch-tinystories-pretrain-and-sample-821f0d?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Pretrain a tiny decoder-only Transformer from scratch on TinyStories and sample a story from it.
 
 ![Domain: AI](https://img.shields.io/badge/domain-ai-blue) ![horus-runtime](https://img.shields.io/badge/horus--runtime-workflow-green)
