@@ -39,6 +39,7 @@ Outputs (`results/`):
 |---|---|---|
 | `pdb_id` | `1z83` | PDB code to check and repair. |
 | `chain` | `A` | Chain to keep. |
+| `uniprot` | `P00568` | UniProt accession `fix_pdb` renumbers against; empty finds it with an NCBI BLAST search. Default is for 1Z83. |
 | `altlocs` | `["A45:A","A67:A","A85:A"]` | JSON list of alternate-location picks, one per residue (chain, residue, altloc kept); `[]` skips the step. Default is for 1Z83. |
 | `remove_metals` | `ZN` | Comma-separated metal ion residue names to strip; empty keeps all. Fails if none is present. |
 | `remove_ligands` | `SO4,AP5` | Comma-separated ligand residue names to strip; empty keeps all. Fails if none is present. |
