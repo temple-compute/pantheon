@@ -1,5 +1,7 @@
 # W-39 · OpenFF Protein-Ligand MD
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/openff-protein-ligand-md-fff564?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Solvate a protein-ligand complex, parameterize it with OpenFF Sage + ff14SB, run independent OpenMM replicas in parallel and report protein and ligand RMSD.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

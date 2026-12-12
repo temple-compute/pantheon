@@ -1,5 +1,7 @@
 # W-25 · AutoEncoders for MD Analysis
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/autoencoder-collective-variables-from-md-03a911?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Train an autoencoder on an apo MD trajectory, compare its latent space with the holo trajectory, check reconstruction by RMSF, and export the model as PLUMED collective variables for enhanced sampling.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

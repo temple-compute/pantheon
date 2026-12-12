@@ -1,6 +1,6 @@
 # W-56 · nf-core/mag (native port)
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-mag-dba18d?utm_source=github&utm_medium=readme_badge&utm_content=mag)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/nf-core-mag-dba18d?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 Metagenome assembly, binning and bin annotation: a native port of nf-core/mag 5.5.0.
 

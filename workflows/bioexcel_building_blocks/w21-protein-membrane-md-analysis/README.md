@@ -1,5 +1,7 @@
 # W-26 · Protein-Membrane MD Analysis
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/protein-membrane-md-analysis-026ce2?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Analyse a protein-membrane MD trajectory from MDDB: leaflets, lipid z-positions, order parameters, area per lipid, density profile, channel pore radius and lipid flip-flop.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

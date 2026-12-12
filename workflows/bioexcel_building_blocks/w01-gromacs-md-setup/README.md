@@ -1,5 +1,7 @@
 # W-03 · GROMACS Protein MD Setup
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/gromacs-protein-md-setup-3d101c?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Set up and run a GROMACS MD simulation of a protein from a PDB entry or an uploaded structure.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

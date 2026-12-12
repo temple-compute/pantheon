@@ -1,5 +1,7 @@
 # W-12 · Protein-Ligand Docking with PDBe Binding Sites
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/protein-ligand-docking-with-pdbe-binding-sites-fbdebd?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Dock a ligand with AutoDock Vina into the binding site PDBe annotates for a chosen ligand.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

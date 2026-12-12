@@ -1,5 +1,7 @@
 # W-22 · Classical Molecular Interaction Potentials
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/molecular-interaction-potentials-cmip-27b855?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Classical molecular interaction potentials with CMIP: MIP grids and water/ion titration for a protein, protein-ligand (EGFR-Erlotinib) and protein-protein (RBD-hACE2) interaction energies.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

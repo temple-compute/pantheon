@@ -1,5 +1,7 @@
 # W-46 · Bank Transaction Categoriser - Fine-tune & Compare Runs
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/bank-transaction-categoriser-fine-tune-and-compare-runs-9a8d62?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Fine-tune a small pretrained encoder to sort card transactions into spending categories, one comparable report per run.
 
 ![Domain: AI](https://img.shields.io/badge/domain-ai-blue) ![horus-runtime](https://img.shields.io/badge/horus--runtime-workflow-green)

@@ -1,5 +1,7 @@
 # W-72 · OrbMol Peptide MD
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/orbmol-peptide-md-b90cf1?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Solvate a peptide, run explicit-water molecular dynamics with Orbital's open OrbMol-v2 potential, and track its fold.
 
 ![Domain: Chemistry](https://img.shields.io/badge/domain-chemistry-blue)

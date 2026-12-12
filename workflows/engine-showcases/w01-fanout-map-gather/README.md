@@ -1,5 +1,7 @@
 # W-06 · Fan-out / Map / Gather Showcase
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/fan-out-map-gather-showcase-f0c5ee?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Split a list into batches, score every batch concurrently with one `horus_map`, gather the results back into one summary.
 
 ![Domain: Engine Showcases](https://img.shields.io/badge/domain-engine--showcases-orange)

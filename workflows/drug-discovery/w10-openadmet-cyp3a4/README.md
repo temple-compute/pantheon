@@ -1,5 +1,7 @@
 # W-38 · OpenADMET CYP3A4 Inhibition Models
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/openadmet-cyp3a4-inhibition-models-a7edd9?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Train and cross-validate OpenADMET models on CYP3A4 IC50 data in parallel, compare them statistically, and predict new compounds with the best one.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

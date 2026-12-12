@@ -1,5 +1,7 @@
 # W-60 · Equation of State
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/equation-of-state-14b486?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Energy-volume curve, equilibrium volume and bulk modulus of a crystal from a machine-learned force field.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)

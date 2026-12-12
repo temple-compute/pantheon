@@ -1,5 +1,7 @@
 # W-37 · OpenFE Relative Binding Free Energies (TYK2)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/openfe-relative-binding-free-energies-00292e?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Relative binding free energies for a congeneric ligand series with OpenFE: upload the ligands and a prepared protein, get ddG per edge and dG per ligand.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)
