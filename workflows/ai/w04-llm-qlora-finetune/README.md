@@ -28,7 +28,7 @@ report     scores, loss curve, sample replies, settings and hardware            
 
   The sample `examples/text_to_sql.jsonl` is 1,200 rows of [gretelai/synthetic_text_to_sql](https://huggingface.co/datasets/gretelai/synthetic_text_to_sql) (Apache-2.0): a table schema and a question in, one SQL query out.
 - `adapter/`: the LoRA adapter (`adapter_model.safetensors`, `adapter_config.json`) with the tokenizer. Load it on the base model with `PeftModel.from_pretrained`, or merge it into the weights with `merge_and_unload()`.
-- `results/metrics.json`: base and fine-tuned exact match, token F1, held-out loss and perplexity.
+- `results/metrics.json`: base and fine-tuned exact match (ignoring case, spacing, a code fence and a trailing semicolon), token F1, held-out loss and perplexity.
 - `results/samples.jsonl`: every held-out prompt with the reference, the base reply and the fine-tuned reply.
 - `results/report.html`: the scores, the training loss curve, five replies side by side, and the run's settings, hardware and timings.
 
