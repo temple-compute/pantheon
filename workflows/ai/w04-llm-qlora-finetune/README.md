@@ -1,12 +1,14 @@
 # W-73 · Fine-tune an LLM on Your Own Data with QLoRA
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/fine-tune-an-llm-on-your-own-data-with-qlora-c77e69?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Fine-tune an open LLM on your own JSONL data with QLoRA on a cloud GPU, compare it with the base model on held-out examples, and download the LoRA adapter.
 
 ![Domain: AI](https://img.shields.io/badge/domain-ai-blue)
 
 ## Overview
 
-Loads [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) (Apache-2.0) in 4-bit NF4 with bitsandbytes and trains a LoRA adapter on every linear layer with PEFT and the Hugging Face Trainer, with the loss on the assistant replies only. The same held-out examples then go to the base model and to the fine-tuned model, with the same prompts and greedy decoding, and one report puts the scores and the replies side by side. The sample data teaches the model to answer a question about a database with one SQL query, so the first run needs no setup. The workflow has 4 tasks. Every task runs on one managed g6.xlarge node (4 vCPU, 16 GiB, one NVIDIA L4 with 24 GB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
+Loads [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) (Apache-2.0) in 4-bit NF4 with bitsandbytes and trains a LoRA adapter on every linear layer with PEFT and the Hugging Face Trainer, with the loss on the assistant replies only. The same held-out examples then go to the base model and to the fine-tuned model, with the same prompts and greedy decoding, and one report puts the scores and the replies side by side. The sample data teaches the model to answer a question about a database with one SQL query, so the first run needs no setup. With the default settings on the sample, fine-tuning raised exact match on 100 held-out questions from 9% to 26% and token F1 from 0.44 to 0.77; the report was ready about 10 minutes after launch, for 0.26 tokens (EUR 0.18) of cloud compute (run of 12 December 2026). The workflow has 4 tasks. Every task runs on one managed g6.xlarge node (4 vCPU, 16 GiB, one NVIDIA L4 with 24 GB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
 
 ## Pipeline
 
