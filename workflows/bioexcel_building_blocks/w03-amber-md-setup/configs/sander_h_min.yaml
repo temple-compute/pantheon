@@ -1,6 +1,7 @@
 properties:
   simulation_type: min_vacuo
   mdin:
+    ntwx: 50
     maxcyc: 500
     ntpr: 5
     ntr: 1

@@ -13,4 +13,5 @@ dependencies:
   - plotly
   - nglview<=4.0
   - simpletraj
+  - zip # zip_trajectories calls it; managed nodes do not ship it
   - pandas
