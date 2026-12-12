@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Molecular Interaction Potentials (CMIP)
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -195,8 +203,7 @@ tasks:
         if [ -n ${pdb_id} ];
         then pdb --config '{"properties":{"pdb_code":"${pdb_id}","api_id":"pdbe"}}' --output_pdb_path ${downloaded_pdb_lysozyme};
         else cp ${structure} ${downloaded_pdb_lysozyme}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_prepare_pdb_lysozyme
@@ -219,8 +226,7 @@ tasks:
         cmip_prepare_pdb
         --input_pdb_path ${downloaded_pdb_lysozyme}
         --output_cmip_pdb_path ${cmip_pdb_lysozyme}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_titration_lysozyme
@@ -256,8 +262,7 @@ tasks:
         --config '{"properties":{"num_positive_ions":${titration_ions},"num_negative_ions":${titration_ions},"num_wats":${titration_waters}}}'
         --input_pdb_path ${cmip_pdb_lysozyme}
         --output_pdb_path ${wat_ions_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cat_pdb_titration
@@ -285,8 +290,7 @@ tasks:
         --input_structure1 ${cmip_pdb_lysozyme}
         --input_structure2 ${wat_ions_pdb}
         --output_structure_path ${tit_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_mip_pos
@@ -323,8 +327,7 @@ tasks:
         --input_pdb_path ${cmip_pdb_lysozyme}
         --output_log_path ${mip_pos_log}
         --output_cube_path ${mip_pos_cube}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_mip_neg
@@ -361,8 +364,7 @@ tasks:
         --input_pdb_path ${cmip_pdb_lysozyme}
         --output_log_path ${mip_neg_log}
         --output_cube_path ${mip_neg_cube}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_mip_neutral
@@ -399,8 +401,7 @@ tasks:
         --input_pdb_path ${cmip_pdb_lysozyme}
         --output_log_path ${mip_neutral_log}
         --output_cube_path ${mip_neutral_cube}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Section 2: Protein-Ligand Interaction Energies ────────────────────────
 
@@ -425,8 +426,7 @@ tasks:
         pdb
         --config '{"properties":{"pdb_code":"${complex_pdb_id}","api_id":"pdbe","filter":["ATOM","HETATM"]}}'
         --output_pdb_path ${complex_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: remove_pdb_water
@@ -449,8 +449,7 @@ tasks:
         remove_pdb_water
         --input_pdb_path ${complex_pdb}
         --output_pdb_path ${nohoh_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_heteroatoms
@@ -478,8 +477,7 @@ tasks:
         --config '{"properties":{"heteroatoms":[{"name":"${complex_ligand}"}]}}'
         --input_structure_path ${nohoh_pdb}
         --output_heteroatom_path ${ligand_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: reduce_add_hydrogens
@@ -502,8 +500,7 @@ tasks:
         reduce_add_hydrogens
         --input_path ${ligand_pdb}
         --output_path ${ligand_h_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: acpype_params_ac
@@ -550,8 +547,7 @@ tasks:
         --output_path_frcmod ${acpype_frcmod}
         --output_path_lib ${acpype_lib}
         --output_path_prmtop ${acpype_prmtop}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: leap_gen_top
@@ -599,8 +595,7 @@ tasks:
         --output_pdb_path ${system_pdb}
         --output_top_path ${system_top}
         --output_crd_path ${system_crd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: sander_mdrun
@@ -647,8 +642,7 @@ tasks:
         --output_traj_path ${amber_traj}
         --output_rst_path ${amber_rst}
         --output_log_path ${amber_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: amber_to_pdb
@@ -676,8 +670,7 @@ tasks:
         --input_top_path ${system_top}
         --input_crd_path ${amber_rst}
         --output_pdb_path ${min_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_prepare_structure_complex
@@ -705,8 +698,7 @@ tasks:
         --input_pdb_path ${min_pdb}
         --input_topology_path ${system_top}
         --output_cmip_pdb_path ${cmip_complex_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: remove_ligand
@@ -734,8 +726,7 @@ tasks:
         --config '{"properties":{"ligand":"${complex_ligand}"}}'
         --input_structure_path ${cmip_complex_pdb}
         --output_structure_path ${no_lig_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_ignore_residues_protein
@@ -765,8 +756,7 @@ tasks:
         --config "{\"properties\":{\"residue_list\":\"$RES\"}}"
         --input_cmip_pdb_path ${cmip_complex_pdb}
         --output_cmip_pdb_path ${prot_ignored_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_egfr_interaction
@@ -808,8 +798,7 @@ tasks:
         --input_probe_pdb_path ${no_lig_pdb}
         --output_log_path ${egfr_energies_log}
         --output_byat_path ${egfr_byat_out}
-    target:
-      kind: local
+    target: {ref: node}
 
   # ── Section 3: Protein-Protein Interaction Energies ───────────────────────
 
@@ -839,8 +828,7 @@ tasks:
         --input_pdb_path ${md_pdb}
         --input_topology_path ${md_top}
         --output_cmip_pdb_path ${md_cmip_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_chain_hace2
@@ -868,8 +856,7 @@ tasks:
         --config '{"properties":{"chains":["${partner_a_chain}"],"permissive":true}}'
         --input_structure_path ${md_cmip_pdb}
         --output_structure_path ${hace2_cmip_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_chain_rbd
@@ -897,8 +884,7 @@ tasks:
         --config '{"properties":{"chains":["${partner_b_chain}"],"permissive":true}}'
         --input_structure_path ${md_cmip_pdb}
         --output_structure_path ${rbd_cmip_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_rbd_box
@@ -931,8 +917,7 @@ tasks:
         --input_pdb_path ${rbd_cmip_pdb}
         --output_log_path ${rbd_box_log}
         --output_json_box_path ${rbd_box_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_hace2_box
@@ -965,8 +950,7 @@ tasks:
         --input_pdb_path ${hace2_cmip_pdb}
         --output_log_path ${hace2_box_log}
         --output_json_box_path ${hace2_box_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_complex_box
@@ -999,8 +983,7 @@ tasks:
         --input_pdb_path ${md_cmip_pdb}
         --output_log_path ${complex_box_log}
         --output_json_box_path ${complex_box_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_ignore_residues_rbd
@@ -1028,8 +1011,7 @@ tasks:
         --config '{"properties":{"residue_list":"${partner_b_chain}:"}}'
         --input_cmip_pdb_path ${md_cmip_pdb}
         --output_cmip_pdb_path ${rbd_ignored_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_rbd_interaction
@@ -1091,8 +1073,7 @@ tasks:
         --output_byat_path ${rbd_byat_out}
         --output_json_box_path ${rbd_energies_box_json}
         --output_json_external_box_path ${complex_energies_box_json}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_ignore_residues_hace2
@@ -1120,8 +1101,7 @@ tasks:
         --config '{"properties":{"residue_list":"${partner_a_chain}:"}}'
         --input_cmip_pdb_path ${md_cmip_pdb}
         --output_cmip_pdb_path ${hace2_ignored_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cmip_run_hace2_interaction
@@ -1183,8 +1163,7 @@ tasks:
         --output_byat_path ${hace2_byat_out}
         --output_json_box_path ${hace2_energies_box_json}
         --output_json_external_box_path ${complex_2_energies_box_json}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-structure

@@ -8,6 +8,14 @@ name: OpenADMET CYP3A4 Inhibition Models
 # executor reuses an existing env as is: after editing conda_env.yaml, delete
 # that folder. To use the official container instead, see the README (docker
 # or apptainer).
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.2xlarge (8 vCPU, 32 GiB) is the smallest
+# type that fits the largest request (8 cpus / 16 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.2xlarge}
+
 _conda: &conda
   kind: conda_python_environment
   conda: micromamba # set to mamba/conda if that's what's on PATH
@@ -20,8 +28,8 @@ _conda: &conda
 _shell: &shell
   kind: shell
 
-_local: &local
-  kind: local
+_node: &node
+  ref: node
 
 # To send the train map to a Slurm node (a map runs every clone on one
 # target), fill in partition/account for your site and set the train task's
@@ -150,7 +158,7 @@ tasks:
         --parquet ${dataset} --target-name ${target_name} --models ${models}
         --cv-folds ${cv_folds} --cv-repeats ${cv_repeats}
         --cleaned ${cleaned} --out ${recipes}
-    target: *local
+    target: *node
 
   # One clone per recipe slot, all models at once when the target has room:
   # a shared machine runs as many 8-CPU clones as its vCPUs allow.
@@ -191,7 +199,7 @@ tasks:
       cpus: 8
       memory_gb: 8
       walltime: "12:00:00"
-    target: *local
+    target: *node
 
   - kind: horus_task
     id: compare
@@ -218,7 +226,7 @@ tasks:
       kind: python_script
       script: scripts/models.py
       args: compare --trained ${trained_in} --out ${comparisons}
-    target: *local
+    target: *node
 
   - kind: horus_task
     id: predict
@@ -251,7 +259,7 @@ tasks:
       args: >-
         predict --trained ${trained_in} --compounds ${compounds}
         --out ${predictions}
-    target: *local
+    target: *node
 
   - kind: horus_task
     id: report
@@ -282,7 +290,7 @@ tasks:
       args: >-
         report --trained ${trained_in} --predictions ${predictions}
         --out ${metrics} --top-out ${top_predictions}
-    target: *local
+    target: *node
 
 edges:
   - source: artifact-dataset

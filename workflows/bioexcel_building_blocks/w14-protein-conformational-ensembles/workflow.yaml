@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Protein Conformational Ensembles (FlexDyn)
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 16 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -275,8 +283,7 @@ tasks:
         if [ -n ${pdb_id} ];
         then pdb --config '{"properties":{"pdb_code":"${pdb_id}","api_id":"pdbe"}}' --output_pdb_path ${downloaded_pdb};
         else cp ${structure} ${downloaded_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_model
@@ -300,8 +307,7 @@ tasks:
         --config ${extract_model_config}
         --input_structure_path ${downloaded_pdb}
         --output_structure_path ${pdb_model}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_chain
@@ -326,8 +332,7 @@ tasks:
         --config '{"properties":{"chains":["${chain}"]}}'
         --input_structure_path ${pdb_model}
         --output_structure_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_mask_backbone
@@ -352,8 +357,7 @@ tasks:
         --input_top_path ${monomer}
         --input_traj_path ${monomer}
         --output_cpptraj_path ${prot_backbone}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_mask_ca
@@ -378,8 +382,7 @@ tasks:
         --input_top_path ${monomer}
         --input_traj_path ${monomer}
         --output_cpptraj_path ${prot_ca}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: concoord_dist
@@ -411,8 +414,7 @@ tasks:
         --output_pdb_path ${concoord_dist_pdb}
         --output_gro_path ${concoord_dist_gro}
         --output_dat_path ${concoord_dist_dat}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: concoord_disco
@@ -453,8 +455,7 @@ tasks:
         --output_traj_path ${concoord_disco_pdb}
         --output_rmsd_path ${concoord_disco_rmsd}
         --output_bfactor_path ${concoord_disco_bfactor}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_concoord
@@ -486,8 +487,7 @@ tasks:
         --input_traj_path ${concoord_disco_pdb}
         --output_cpptraj_path ${concoord_rmsd}
         --input_exp_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert_concoord
@@ -515,8 +515,7 @@ tasks:
         --input_top_path ${concoord_dist_pdb}
         --input_traj_path ${concoord_disco_pdb}
         --output_cpptraj_path ${concoord_trr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prody_anm
@@ -545,8 +544,7 @@ tasks:
         --config '{"properties":{"selection":"backbone","num_structs":${n_structures},"rmsd":2.0}}'
         --input_pdb_path ${monomer}
         --output_pdb_path ${prody_ensemble}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_prody
@@ -575,8 +573,7 @@ tasks:
         --input_traj_path ${prody_ensemble}
         --output_cpptraj_path ${prody_rmsd}
         --input_exp_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert_prody
@@ -604,8 +601,7 @@ tasks:
         --input_top_path ${prot_backbone}
         --input_traj_path ${prody_ensemble}
         --output_cpptraj_path ${prody_trr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: bd_run
@@ -637,8 +633,7 @@ tasks:
         --input_pdb_path ${prot_ca}
         --output_crd_path ${bd_crd}
         --output_log_path ${bd_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_bd
@@ -674,8 +669,7 @@ tasks:
         --output_cpptraj_path ${flexserv_bd_rmsd}
         --output_traj_path ${flexserv_bd_traj_fitted}
         --input_exp_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: dmd_run
@@ -708,8 +702,7 @@ tasks:
         --input_pdb_path ${prot_ca}
         --output_crd_path ${dmd_crd}
         --output_log_path ${dmd_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_dmd
@@ -745,8 +738,7 @@ tasks:
         --output_cpptraj_path ${flexserv_dmd_rmsd}
         --output_traj_path ${flexserv_dmd_traj_fitted}
         --input_exp_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: nma_run
@@ -779,8 +771,7 @@ tasks:
         --input_pdb_path ${prot_ca}
         --output_crd_path ${nma_crd}
         --output_log_path ${nma_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_nma
@@ -812,8 +803,7 @@ tasks:
         --input_traj_path ${nma_crd}
         --output_cpptraj_path ${flexserv_nma_rmsd}
         --input_exp_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert_nma
@@ -841,8 +831,7 @@ tasks:
         --input_top_path ${prot_ca}
         --input_traj_path ${nma_crd}
         --output_cpptraj_path ${nma_trr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: nolb_nma
@@ -871,8 +860,7 @@ tasks:
         --config '{"properties":{"num_structs":${n_structures},"rmsd":4}}'
         --input_pdb_path ${prot_ca}
         --output_pdb_path ${nolb_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_nolb
@@ -904,8 +892,7 @@ tasks:
         --input_traj_path ${nolb_pdb}
         --output_cpptraj_path ${nolb_rmsd}
         --input_exp_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert_nolb
@@ -933,8 +920,7 @@ tasks:
         --input_top_path ${prot_ca}
         --input_traj_path ${nolb_pdb}
         --output_cpptraj_path ${nolb_trr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: imod_imode
@@ -962,8 +948,7 @@ tasks:
         --config ${imod_imode_config}
         --input_pdb_path ${monomer}
         --output_dat_path ${imode_evecs}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: imod_imc
@@ -996,8 +981,7 @@ tasks:
         --input_pdb_path ${monomer}
         --input_dat_path ${imode_evecs}
         --output_traj_path ${imc_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_imods
@@ -1026,8 +1010,7 @@ tasks:
         --input_traj_path ${imc_pdb}
         --output_cpptraj_path ${imods_rmsd}
         --input_exp_path ${monomer}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert_imods
@@ -1052,8 +1035,7 @@ tasks:
         --input_top_path ${imc_pdb}
         --input_traj_path ${imc_pdb}
         --output_cpptraj_path ${imods_trr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: zip_trajectories
@@ -1088,8 +1070,7 @@ tasks:
         ${imods_trr}
         ${flexserv_dmd_traj_fitted}
         ${nma_trr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: trjcat
@@ -1109,8 +1090,7 @@ tasks:
         trjcat
         --input_trj_zip_path ${concat_traj_zip}
         --output_trj_path ${concat_trr}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: make_ndx
@@ -1134,8 +1114,7 @@ tasks:
         --config ${make_ndx_config}
         --input_structure_path ${prot_ca}
         --output_ndx_path ${gmx_index_file}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: gmx_cluster
@@ -1172,8 +1151,7 @@ tasks:
         --input_traj_path ${concat_trr}
         --input_index_path ${gmx_index_file}
         --output_pdb_path ${cluster_concat_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_rms_meta
@@ -1206,8 +1184,7 @@ tasks:
         --output_cpptraj_path ${meta_traj_rmsd}
         --output_traj_path ${meta_traj_fitted}
         --input_exp_path ${prot_ca}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_zip_classic
@@ -1239,8 +1216,7 @@ tasks:
         --input_pdb_path ${prot_ca}
         --input_crd_path ${meta_traj_fitted}
         --output_pcz_path ${concat_pcz}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_zip_gaussian
@@ -1272,8 +1248,7 @@ tasks:
         --input_pdb_path ${prot_ca}
         --input_crd_path ${meta_traj_fitted}
         --output_pcz_path ${concat_pcz_gaussian}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_info
@@ -1293,8 +1268,7 @@ tasks:
         pcz_info
         --input_pcz_path ${concat_pcz}
         --output_json_path ${pcz_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_evecs
@@ -1318,8 +1292,7 @@ tasks:
         --config ${pcz_evecs_config}
         --input_pcz_path ${concat_pcz}
         --output_json_path ${pcz_evecs_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_animate
@@ -1343,8 +1316,7 @@ tasks:
         --config ${pcz_animate_config}
         --input_pcz_path ${concat_pcz}
         --output_crd_path ${proj1_crd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: cpptraj_convert_proj
@@ -1372,8 +1344,7 @@ tasks:
         --input_top_path ${prot_ca}
         --input_traj_path ${proj1_crd}
         --output_cpptraj_path ${proj1_xtc}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_bfactor
@@ -1401,8 +1372,7 @@ tasks:
         --input_pcz_path ${concat_pcz}
         --output_dat_path ${bfactor_all_dat}
         --output_pdb_path ${bfactor_all_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_hinges_bfactor
@@ -1426,8 +1396,7 @@ tasks:
         --config ${pcz_hinges_bfactor_config}
         --input_pcz_path ${concat_pcz_gaussian}
         --output_json_path ${hinges_bfactor_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_hinges_dyndom
@@ -1451,8 +1420,7 @@ tasks:
         --config ${pcz_hinges_dyndom_config}
         --input_pcz_path ${concat_pcz_gaussian}
         --output_json_path ${hinges_dyndom_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_hinges_fcte
@@ -1476,8 +1444,7 @@ tasks:
         --config ${pcz_hinges_fcte_config}
         --input_pcz_path ${concat_pcz_gaussian}
         --output_json_path ${hinges_fcte_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_stiffness
@@ -1501,8 +1468,7 @@ tasks:
         --config ${pcz_stiffness_config}
         --input_pcz_path ${concat_pcz}
         --output_json_path ${stiffness_report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: pcz_collectivity
@@ -1526,8 +1492,7 @@ tasks:
         --config ${pcz_collectivity_config}
         --input_pcz_path ${concat_pcz}
         --output_json_path ${pcz_collectivity_report}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-structure

@@ -1,6 +1,14 @@
 kind: horus_workflow
 name: Molecular Structure Checking
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.large (2 vCPU, 8 GiB) is the smallest
+# type that fits the largest request (2 cpus / 8 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.large}
+
 _executor: &executor
   kind: conda_python_environment
   environment_dir: "../../.horus_conda_env" # one env per run, shared by all tasks
@@ -104,8 +112,7 @@ tasks:
         pdb
         --config '{"properties":{"pdb_code":"${pdb_id}","filter":["ATOM","HETATM"]}}'
         --output_pdb_path ${downloaded_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: structure_check
@@ -128,8 +135,7 @@ tasks:
         structure_check
         --input_structure_path ${downloaded_pdb}
         --output_summary_path ${report}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_model
@@ -157,8 +163,7 @@ tasks:
         --config ${extract_model_config}
         --input_structure_path ${downloaded_pdb}
         --output_structure_path ${models_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: extract_chain
@@ -186,8 +191,7 @@ tasks:
         --config '{"properties":{"chains":["${chain}"]}}'
         --input_structure_path ${models_pdb}
         --output_structure_path ${chains_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fix_altlocs
@@ -215,8 +219,7 @@ tasks:
         --config "$$(printf '{"properties":{"altlocs":%s}}' ${altlocs})"
         --input_pdb_path ${chains_pdb}
         --output_pdb_path ${altloc_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fix_ssbonds
@@ -239,8 +242,7 @@ tasks:
         fix_ssbonds
         --input_pdb_path ${altloc_pdb}
         --output_pdb_path ${ssbonds_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: remove_molecules_metals
@@ -269,8 +271,7 @@ tasks:
         --config "$$(printf '{"properties":{"molecules":[%s]}}' "$$(echo ${remove_metals} | sed 's/[^,][^,]*/{"name":"&"}/g')")"
         --input_structure_path ${ssbonds_pdb}
         --output_molecules_path ${metals_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: remove_molecules_ligands
@@ -299,8 +300,7 @@ tasks:
         --config "$$(printf '{"properties":{"molecules":[%s]}}' "$$(echo ${remove_ligands} | sed 's/[^,][^,]*/{"name":"&"}/g')")"
         --input_structure_path ${metals_pdb}
         --output_molecules_path ${ligands_pdb}; fi
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: reduce_remove_hydrogens
@@ -323,8 +323,7 @@ tasks:
         reduce_remove_hydrogens
         --input_path ${ligands_pdb}
         --output_path ${hydrogens_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: remove_pdb_water
@@ -347,8 +346,7 @@ tasks:
         remove_pdb_water
         --input_pdb_path ${hydrogens_pdb}
         --output_pdb_path ${water_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fix_amides
@@ -371,8 +369,7 @@ tasks:
         fix_amides
         --input_pdb_path ${water_pdb}
         --output_pdb_path ${amides_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fix_chirality
@@ -395,8 +392,7 @@ tasks:
         fix_chirality
         --input_pdb_path ${amides_pdb}
         --output_pdb_path ${chiral_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fix_side_chain
@@ -419,8 +415,7 @@ tasks:
         fix_side_chain
         --input_pdb_path ${chiral_pdb}
         --output_pdb_path ${side_chains_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: canonical_fasta
@@ -443,8 +438,7 @@ tasks:
         canonical_fasta
         --config '{"properties":{"pdb_code":"${pdb_id}","api_id":"pdb"}}'
         --output_fasta_path ${fasta}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fix_backbone
@@ -476,8 +470,7 @@ tasks:
         --input_pdb_path ${side_chains_pdb}
         --input_fasta_canonical_sequence_path ${fasta}
         --output_pdb_path ${backbone_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: leap_gen_top
@@ -515,8 +508,7 @@ tasks:
         --output_pdb_path ${amber_pdb}
         --output_top_path ${amber_top}
         --output_crd_path ${amber_crd}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: sander_mdrun
@@ -563,8 +555,7 @@ tasks:
         --output_traj_path ${trj_crd}
         --output_rst_path ${trj_rst}
         --output_log_path ${trj_log}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: amber_to_pdb
@@ -592,8 +583,7 @@ tasks:
         --input_top_path ${amber_top}
         --input_crd_path ${trj_rst}
         --output_pdb_path ${amber_min_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fix_pdb
@@ -616,8 +606,7 @@ tasks:
         fix_pdb
         --input_pdb_path ${amber_min_pdb}
         --output_pdb_path ${final_pdb}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: structure_check_final
@@ -640,8 +629,7 @@ tasks:
         structure_check
         --input_structure_path ${final_pdb}
         --output_summary_path ${report_final}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-pdb_id
