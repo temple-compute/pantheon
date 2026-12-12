@@ -19,7 +19,7 @@ leap_add_ions              Neutralize + add salt (leap)
 cpptraj_randomize_ions     Randomize ion positions (cpptraj)
 parmed_hmassrepartition    Hydrogen-mass repartition for 4 fs (parmed)
 sander_eq1..eq10           10 equilibration steps (minimization, heating, NPT)
-process_eq1..eq10          Extract energy and pressure/density per step
+process_eq1..eq10          Extract energy and density per step
 sander_md                  Free production MD (4 fs)
 ```
 
@@ -30,7 +30,7 @@ Inputs: the parameters below (starting structure and the 11 sander MDIN files `A
 Outputs (`results/`):
 - `structure.leap.*`, `structure.solv.*`, `structure.ions.*`, `structure.randIons.*`: topology and coordinates at each build stage
 - `structure.leap.4fs.top`: hydrogen-mass-repartitioned topology
-- `sander.eq1.nc` ... `sander.eq10.nc`: equilibration trajectories, with `.log`, `.mdinfo`, `.ncrst` and energy/pressure-density `.dat` files per step
+- `sander.eq1.nc` ... `sander.eq10.nc`: equilibration trajectories, with `.log`, `.mdinfo`, `.ncrst` and energy/density `.dat` files per step
 - `sander.md.nc`: production trajectory
 
 ## Parameters
