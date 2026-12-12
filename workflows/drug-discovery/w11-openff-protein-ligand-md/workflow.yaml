@@ -13,8 +13,8 @@ _conda: &conda
 _shell: &shell
   kind: shell
 
-_local: &local
-  kind: local
+_node: &node
+  ref: node
 
 # GPU target for the simulate map. Fill in partition/account
 # for your site and set `target: *gpu` on the simulate task. CPUs and
@@ -29,6 +29,13 @@ _gpu: &gpu
   ntasks: 1
   time_limit: "04:00:00"
   extra_sbatch_args: ["--export=ALL,REQUIRE_GPU=1"]
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
 
 artifacts:
   - id: receptor
@@ -158,7 +165,7 @@ tasks:
       args: >-
         --receptor ${receptor} --ligand ${ligand} --out ${topology}
         --padding-nm ${padding_nm} --ionic-strength ${ionic_strength_molar}
-    target: *local
+    target: *node
 
   - kind: horus_task
     id: parameterize
@@ -188,7 +195,7 @@ tasks:
       kind: python_script
       script: scripts/parameterize.py
       args: --topology ${topology} --out ${replicas} --replicas ${n_replicas}
-    target: *local
+    target: *node
 
   # One clone per replica slot. CUDA, then OpenCL, then the CPU platform with
   # --threads, whichever first creates a context. To run on a GPU node switch
@@ -242,7 +249,7 @@ tasks:
         --slot ${slot} --out ${trajectories} --steps ${n_steps}
         --temperature ${temperature_k} --timestep-fs ${timestep_fs}
         --report-interval ${report_interval_steps} --threads 2
-    target: *local
+    target: *node
 
   - kind: horus_task
     id: analyze
@@ -288,7 +295,7 @@ tasks:
         --trajectories ${trajectories} --replicas ${replicas} --table ${rmsd}
         --final-frame ${final_frame} --report ${report}
         --system-label ${system_label}
-    target: *local
+    target: *node
 
 edges:
   - source: artifact-padding_nm
