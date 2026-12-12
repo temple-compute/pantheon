@@ -1,4 +1,5 @@
 properties:
   mdin:
+    ntwx: 50
     nstlim: 500
     ntpr: 50
