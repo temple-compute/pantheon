@@ -177,6 +177,7 @@ tasks:
         name: Repository checkout
         kind: folder
         path: repo
+      - *config_scale
     outputs:
       - id: sft_train_h5
         name: SFT packed train rows
@@ -196,7 +197,7 @@ tasks:
       command: >-
         PYTHONPATH=${repo_dir} HF_HOME=data/hf_cache
         python ${repo_dir}/scripts/prepare_sft_data.py
-        --context_length 1024
+        --context_length $$(python -c "import json, sys; print(json.load(open(sys.argv[1]))['context_length'])" ${repo_dir}/${config_scale}/base.json)
         --out_dir $$(dirname ${sft_train_h5})
     target: {ref: node}
 
@@ -502,6 +503,11 @@ edges:
   - source: artifact-config_scale
     source_output: config_scale
     target: train_sft
+    target_input: config_scale
+
+  - source: artifact-config_scale
+    source_output: config_scale
+    target: prepare_sft_data
     target_input: config_scale
 
   - source: artifact-pretrain_steps
