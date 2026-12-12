@@ -1,5 +1,7 @@
 # W-35 · cMD Replicas (AMBER)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/conventional-md-replicas-amber-c04c53?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 From a PDB ID or an uploaded structure to a solvated protein–ligand system, N parallel AMBER MD replicas, per-replica analysis and a clustered HTML report.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

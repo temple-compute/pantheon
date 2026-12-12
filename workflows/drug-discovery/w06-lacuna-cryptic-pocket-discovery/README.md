@@ -1,5 +1,7 @@
 # W-33 · Lacuna Cryptic Pocket Discovery
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/lacuna-cryptic-pocket-discovery-2500e2?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Find cryptic binding pockets in a protein (uploaded or fetched by PDB ID) across a generated conformational ensemble with Lacuna, ranked in an interactive report.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

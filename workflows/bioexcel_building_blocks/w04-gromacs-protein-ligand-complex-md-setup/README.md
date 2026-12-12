@@ -1,5 +1,7 @@
 # W-09 · GROMACS Protein-Ligand Complex MD Setup
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/gromacs-protein-ligand-complex-md-setup-86707a?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Set up and run GROMACS MD of a protein-ligand complex from a PDB entry or an uploaded structure.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

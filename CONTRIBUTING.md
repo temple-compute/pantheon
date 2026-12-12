@@ -23,6 +23,8 @@ Use the template below. Keep it short (about 30–60 lines): no install or run i
 ```markdown
 # W-NN · [Short Title]
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/<slug>?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 One-line tagline.
 
 ![Domain: Name](https://img.shields.io/badge/domain-name-blue)

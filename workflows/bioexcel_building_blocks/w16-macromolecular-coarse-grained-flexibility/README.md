@@ -1,5 +1,7 @@
 # W-21 · Macromolecular Coarse-Grained Flexibility
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/coarse-grained-protein-flexibility-flexserv-180b39?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 FlexServ coarse-grained flexibility from a single structure: Brownian dynamics, discrete MD and normal-mode ensembles, PCA compression, B-factors, hinges, stiffness and cross-ensemble similarity.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

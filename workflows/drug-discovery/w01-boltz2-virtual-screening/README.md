@@ -1,5 +1,7 @@
 # W-01 · Boltz-2 Virtual Screening
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/boltz-2-virtual-screening-ed4294?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Screen a ligand library against a protein sequence with Boltz-2: co-folded complex structures plus predicted binding affinity, ranked into a shortlist.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

@@ -1,5 +1,7 @@
 # W-65 · MPMorph Amorphous Structures
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/mpmorph-amorphous-structures-d504cf?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Amorphous cells from a composition: random packing, equilibrium volume from NVT MD, melt and quench with a machine-learned force field.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)

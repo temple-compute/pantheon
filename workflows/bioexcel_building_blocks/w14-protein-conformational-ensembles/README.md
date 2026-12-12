@@ -1,5 +1,7 @@
 # W-19 · Protein Conformational Ensembles
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/protein-conformational-ensembles-flexdyn-5c32e8?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Generate protein conformational ensembles with five coarse-grained methods (CONCOORD, ProDy ANM, FlexServ BD/DMD/NMA, NOLB, iMODS), cluster the meta-trajectory and analyse its principal motions.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

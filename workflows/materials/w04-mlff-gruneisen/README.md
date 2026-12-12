@@ -1,5 +1,7 @@
 # W-63 · Grüneisen Parameters
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/gruneisen-parameters-9c7a8f?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Mode Grüneisen parameters from phonons at three volumes with a machine-learned force field.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)

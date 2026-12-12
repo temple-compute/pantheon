@@ -1,5 +1,7 @@
 # W-41 · Execution Path Coverage Harness
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/execution-path-coverage-harness-611a27?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 The same CPU-and-memory burn run once through every way horus-runtime can execute work, chained so each path's usage can be measured on its own.
 
 ![Domain: Engine Showcases](https://img.shields.io/badge/domain-engine--showcases-orange)

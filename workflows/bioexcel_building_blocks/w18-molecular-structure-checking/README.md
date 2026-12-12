@@ -1,5 +1,7 @@
 # W-23 · Molecular Structure Checking
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/molecular-structure-checking-b869b6?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Check and repair a PDB entry before MD: model/chain selection, alternate locations, disulfides, amides, chirality, missing side chains and backbone (Modeller), then a short AMBER minimization and a final quality report.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

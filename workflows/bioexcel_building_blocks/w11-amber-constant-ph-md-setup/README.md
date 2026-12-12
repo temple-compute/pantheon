@@ -1,5 +1,7 @@
 # W-16 · AMBER Constant-pH MD Setup
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/amber-constant-ph-md-setup-e5473e?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Predict per-residue pKa values with constant-pH MD in AMBER.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

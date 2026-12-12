@@ -1,5 +1,7 @@
 # W-30 · Cavity-Guided Virtual Screening
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/cavity-guided-virtual-screening-0258cc?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Find the most druggable cavity of a receptor with fpocket, box it, and dock a ligand library into it with AutoDock Vina as a parallel map, ranked by affinity.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

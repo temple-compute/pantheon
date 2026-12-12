@@ -1,5 +1,7 @@
 # W-34 · Lacuna + AutoDock Vina Docking
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/lacuna-autodock-vina-docking-e3d0a1?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Find cryptic pockets in a protein with Lacuna, box the pocket you pick, and dock a ligand library into it with AutoDock Vina, one parallel job per ligand.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

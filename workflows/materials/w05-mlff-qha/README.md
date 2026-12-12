@@ -1,5 +1,7 @@
 # W-64 · Quasi-Harmonic Approximation
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/quasi-harmonic-approximation-eba2ea?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Thermal expansion, Gibbs free energy and bulk modulus against temperature from a machine-learned force field.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)

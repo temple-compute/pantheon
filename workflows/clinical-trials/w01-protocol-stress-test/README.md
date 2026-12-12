@@ -1,5 +1,7 @@
 # W-40 · Protocol Stress-Test
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/protocol-stress-test-3e1385?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 A public trial's eligibility criteria as computable rules on a Synthea population, with thousands of protocol variants fanned out to rank each criterion by the patients and the diversity it costs.
 
 ![Domain: Clinical Trials](https://img.shields.io/badge/domain-clinical--trials-blue)

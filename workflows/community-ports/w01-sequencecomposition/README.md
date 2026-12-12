@@ -1,6 +1,6 @@
 # W-69 · sanger-tol/sequencecomposition (native port)
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/sanger-tol-sequencecomposition-669c18?utm_source=github&utm_medium=readme_badge&utm_content=sequencecomposition)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/sanger-tol-sequencecomposition-669c18?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 Base and k-mer composition of a genome assembly over fixed windows: a native port of sanger-tol/sequencecomposition 1.3.0 by Matthieu Muffato and the Wellcome Sanger Institute Tree of Life team (MIT license).
 

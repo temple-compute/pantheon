@@ -1,5 +1,7 @@
 # W-62 · Phonons
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/phonons-16108a?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Harmonic phonon band structure, DOS and thermal properties from a machine-learned force field.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)
