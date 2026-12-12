@@ -2,6 +2,7 @@
  "workflows/ai/w01-train-llm": {"text": ["W-28 · AI", "LLM From Scratch", "PyTorch · pretrain · SFT · eval"], "logo": "own", "photo": "photo-1782330299299-1b79301fbb5f"},
  "workflows/ai/w02-tiny-llm": {"text": ["W-29 · AI", "Tiny LLM", "From Scratch", "TinyStories · pretrain · sample"], "logo": "own", "photo": "photo-1760840415409-bf4b6b14988e"},
  "workflows/ai/w03-transaction-categoriser": {"text": ["W-46 · AI", "Transaction", "Categoriser", "Hugging Face Transformers · fine-tune · compare runs"], "logo": "own", "photo": "photo-1771758249853-415175dc29b9"},
+ "workflows/ai/w04-llm-qlora-finetune": {"text": ["W-73 · AI", "Fine-tune an LLM", "on Your Own Data", "QLoRA · PEFT · bitsandbytes · Qwen2.5"], "photo": "photo-1758549885423-819fd86e04f0"},
  "workflows/bioexcel_building_blocks/w01-gromacs-md-setup": {"text": ["W-03 · BIOEXCEL", "GROMACS Protein", "MD Setup", "biobb · GROMACS · CHARMM36"], "logo": "own", "photo": "photo-1717501218037-2a88e2cbd2f6"},
  "workflows/bioexcel_building_blocks/w02-ligand-parameterization": {"text": ["W-04 · BIOEXCEL", "Ligand", "Parameterization", "biobb · OpenBabel · ACPype · GAFF"], "logo": "own", "photo": "photo-1603126857599-f6e157fa2fe6"},
  "workflows/bioexcel_building_blocks/w03-amber-md-setup": {"text": ["W-05 · BIOEXCEL", "AMBER Protein", "MD Setup", "biobb · AmberTools · ff14SB · sander"], "photo": "photo-1686043626878-9e391a70632d"},
