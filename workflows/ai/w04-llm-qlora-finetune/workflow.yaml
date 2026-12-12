@@ -29,7 +29,7 @@ _gpu: &gpu
 _small: &small
   cpus: 1
   memory_gb: 2
-  walltime: "00:10:00"
+  walltime: "00:05:00"
 
 _stdlib: &stdlib
   kind: shell
@@ -184,7 +184,7 @@ tasks:
       - {id: train_summary, name: Training summary, kind: file, path: logs/train_summary.json}
     resources:
       <<: *gpu
-      walltime: "00:45:00" # includes building the torch environment on a fresh node
+      walltime: "00:30:00" # 4 min for the sample, torch environment build included; raise it for bigger data
     executor: *env
     runtime:
       kind: python_script
@@ -210,7 +210,7 @@ tasks:
       - {id: samples, name: Replies side by side, kind: file, path: results/samples.jsonl}
     resources:
       <<: *gpu
-      walltime: "00:20:00"
+      walltime: "00:15:00" # 1.5 min for 100 held-out examples
     executor: *env
     runtime:
       kind: python_script
