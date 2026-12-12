@@ -96,6 +96,7 @@ _art:
   - &a_recal {id: recal, name: Recalibrated CRAM, kind: folder, path: results/preprocessing/recalibrated/}
   - &a_recal_stats {id: recal_stats, name: samtools stats (recalibrated), kind: folder, path: results/reports/samtools/recalibrated/}
   - &a_recal_mosdepth {id: recal_mosdepth, name: mosdepth (recalibrated), kind: folder, path: results/reports/mosdepth/recalibrated/}
+  - &a_strelka_calls {id: strelka_calls, name: Strelka calls per interval, kind: folder, path: work/strelka/}
   - &a_strelka {id: strelka, name: Strelka, kind: folder, path: results/variant_calling/strelka/}
   - &a_bcftools {id: bcftools, name: bcftools stats, kind: folder, path: results/reports/bcftools/strelka/}
   - &a_tstv_count {id: tstv_count, name: vcftools TsTv by count, kind: folder, path: results/reports/vcftools/strelka/tstv_count/}
@@ -188,8 +189,9 @@ tasks:
     target: *target
 
   # ------------------------------------------------------- genome, intervals
-  # One BED per interval_list row. Several rows make sarek scatter BQSR,
-  # ApplyBQSR and Strelka per interval and merge them, which is not ported.
+  # One BED per interval_list row. With several rows, BaseRecalibrator,
+  # ApplyBQSR and Strelka run per interval and their outputs are merged
+  # (GatherBQSRReports, samtools merge, MergeVcfs), as in sarek.
   - kind: horus_task
     id: create_intervals_bed
     name: CREATE_INTERVALS_BED
@@ -212,8 +214,6 @@ tasks:
             printf("%s\t%d\t%d\n", $$1, $$2-1, $$3) > name ".bed"
         }'
         rm $$f
-        n=$$(ls *.bed | wc -l)
-        [ $$n -eq 1 ] || { echo "$$n intervals: per-interval scatter is not ported" >&2; exit 1; }
         NF
         exec bash -C -e -u -o pipefail /tmp/.command.sh
     target: *target
@@ -524,19 +524,35 @@ tasks:
         cat > /tmp/.command.sh <<'NF'
         id=$$(basename ${sample}); . ${reference}/refs.env
         rm -rf ${recal_table} && mkdir -p ${recal_table} && cd ${recal_table}
-        bed=$$(basename ${intervals_split}/*.bed)
-        links="$$ref_fasta $$ref_fasta_fai $$ref_dict $$ref_dbsnp $$ref_dbsnp_tbi $$ref_known_indels $$ref_known_indels_tbi $$bed $$id.md.cram $$id.md.cram.crai"
+        links="$$ref_fasta $$ref_fasta_fai $$ref_dict $$ref_dbsnp $$ref_dbsnp_tbi $$ref_known_indels $$ref_known_indels_tbi $$id.md.cram $$id.md.cram.crai"
         for f in $$ref_fasta $$ref_fasta_fai $$ref_dict $$ref_dbsnp $$ref_dbsnp_tbi $$ref_known_indels $$ref_known_indels_tbi; do ln -s ${reference}/$$f .; done
-        ln -s ${intervals_split}/$$bed ${markdup}/*/$$id.md.cram ${markdup}/*/$$id.md.cram.crai .
+        ln -s ${markdup}/*/$$id.md.cram ${markdup}/*/$$id.md.cram.crai .
+        # One table per interval, gathered when there are several
+        n=$$(ls ${intervals_split}/*.bed | wc -l); tables=""
+        for bed in ${intervals_split}/*.bed; do
+        bed=$$(basename $$bed); prefix=$$id.recal
+        [ $$n -eq 1 ] || prefix=$${id}_$${bed%%.*}.recal
+        ln -s ${intervals_split}/$$bed .
         gatk --java-options "-Xmx$$(( ${task.resources.memory_gb} * 1024 * 8 / 10 ))M -XX:-UsePerfData" \
             BaseRecalibrator  \
             --input $$id.md.cram \
-            --output $$id.recal.table \
+            --output $$prefix.table \
             --reference $$ref_fasta \
             --intervals $$bed \
             --known-sites $$ref_dbsnp --known-sites $$ref_known_indels \
             --tmp-dir . \
 
+        rm $$bed; tables="$$tables $$prefix.table"
+        done
+        if [ $$n -gt 1 ]; then
+        gatk --java-options "-Xmx$$(( ${task.resources.memory_gb} * 1024 * 8 / 10 ))M -XX:-UsePerfData" \
+            GatherBQSRReports \
+            $$(printf -- '--input %s ' $$tables) \
+            --output $$id.recal.table \
+            --tmp-dir . \
+
+        rm $$tables
+        fi
         rm $$links
         NF
         exec bash -C -e -u -o pipefail /tmp/.command.sh
@@ -557,10 +573,15 @@ tasks:
         cat > /tmp/.command.sh <<'NF'
         id=$$(basename ${sample}); . ${reference}/refs.env
         rm -rf ${recal} && mkdir -p ${recal} && cd ${recal}
-        bed=$$(basename ${intervals_split}/*.bed)
-        links="$$ref_fasta $$ref_fasta_fai $$ref_dict $$bed $$id.md.cram $$id.md.cram.crai $$id.recal.table"
-        ln -s ${reference}/$$ref_fasta ${reference}/$$ref_fasta_fai ${reference}/$$ref_dict ${intervals_split}/$$bed .
+        links="$$ref_fasta $$ref_fasta_fai $$ref_dict $$id.md.cram $$id.md.cram.crai $$id.recal.table"
+        ln -s ${reference}/$$ref_fasta ${reference}/$$ref_fasta_fai ${reference}/$$ref_dict .
         ln -s ${markdup}/*/$$id.md.cram ${markdup}/*/$$id.md.cram.crai ${recal_table}/*/$$id.recal.table .
+        # One CRAM per interval, merged when there are several
+        n=$$(ls ${intervals_split}/*.bed | wc -l); i=0; crams=""
+        for bed in ${intervals_split}/*.bed; do
+        bed=$$(basename $$bed); prefix=$$id.recal
+        [ $$n -eq 1 ] || prefix=$${id}_$${bed%.*}.recal
+        ln -s ${intervals_split}/$$bed .
         gatk --java-options "-Xmx$$(( ${task.resources.memory_gb} * 1024 * 8 / 10 ))M -XX:-UsePerfData" \
             ApplyBQSR \
             --input $$id.md.cram \
@@ -570,7 +591,22 @@ tasks:
             --intervals $$bed \
             -OBI false \
             --tmp-dir . \
-             | samtools view --write-index --reference $$ref_fasta -C -o $$id.recal.cram##idx##$$id.recal.cram.crai --output-fmt cram,version=3.0 -
+             | samtools view --write-index --reference $$ref_fasta -C -o $$prefix.cram##idx##$$prefix.cram.crai --output-fmt cram,version=3.0 -
+        rm $$bed
+        # SAMTOOLS_MERGE stages each chunk in a numbered folder
+        if [ $$n -gt 1 ]; then i=$$((i + 1)); mkdir $$i; mv $$prefix.cram $$prefix.cram.crai $$i/; crams="$$crams $$i/$$prefix.cram"; fi
+        done
+        if [ $$n -gt 1 ]; then
+        samtools \
+            merge \
+            --threads $$(( ${task.resources.cpus} - 1 )) \
+            --write-index \
+            --output-fmt cram,version=3.0 \
+            --reference $$ref_fasta \
+            $$id.recal.cram##idx##$$id.recal.cram.crai \
+            $$crams
+        rm -r $$(seq 1 $$i)
+        fi
         rm $$links
         NF
         exec bash -C -e -u -o pipefail /tmp/.command.sh
@@ -640,7 +676,7 @@ tasks:
     over: {input_id: samples, as: sample}
     max_concurrency: 16
     inputs: [*a_samples, *a_reference, *a_recal, *a_intervals_split_gz]
-    outputs: [*a_strelka]
+    outputs: [*a_strelka_calls]
     resources: *r4_8
     executor: *strelka
     runtime:
@@ -648,10 +684,14 @@ tasks:
       command: |
         cat > /tmp/.command.sh <<'NF'
         id=$$(basename ${sample}); . ${reference}/refs.env
-        rm -rf ${strelka} && mkdir -p ${strelka} && cd ${strelka}
-        bed=$$(basename ${intervals_split_gz}/*.bed.gz)
-        links="$$ref_fasta $$ref_fasta_fai $$id.recal.cram $$id.recal.cram.crai $$bed $$bed.tbi"
+        rm -rf ${strelka_calls} && mkdir -p ${strelka_calls} && cd ${strelka_calls}
+        links="$$ref_fasta $$ref_fasta_fai $$id.recal.cram $$id.recal.cram.crai"
         ln -s ${reference}/$$ref_fasta ${reference}/$$ref_fasta_fai ${recal}/*/$$id.recal.cram ${recal}/*/$$id.recal.cram.crai .
+        # One call set per interval; merge_strelka merges them when there are several
+        n=$$(ls ${intervals_split_gz}/*.bed.gz | wc -l)
+        for bed in ${intervals_split_gz}/*.bed.gz; do
+        bed=$$(basename $$bed); prefix=$$id.strelka
+        [ $$n -eq 1 ] || prefix=$$id.strelka.$${bed%.*}
         ln -s ${intervals_split_gz}/$$bed ${intervals_split_gz}/$$bed.tbi .
         configureStrelkaGermlineWorkflow.py \
             --bam $$id.recal.cram \
@@ -663,11 +703,55 @@ tasks:
         sed -i s/"isEmail = isLocalSmtp()"/"isEmail = False"/g strelka/runWorkflow.py
 
         python strelka/runWorkflow.py -m local -j ${task.resources.cpus}
-        mv strelka/results/variants/genome.*.vcf.gz     $$id.strelka.genome.vcf.gz
-        mv strelka/results/variants/genome.*.vcf.gz.tbi $$id.strelka.genome.vcf.gz.tbi
-        mv strelka/results/variants/variants.vcf.gz     $$id.strelka.variants.vcf.gz
-        mv strelka/results/variants/variants.vcf.gz.tbi $$id.strelka.variants.vcf.gz.tbi
-        rm -r strelka $$links
+        mv strelka/results/variants/genome.*.vcf.gz     $$prefix.genome.vcf.gz
+        mv strelka/results/variants/genome.*.vcf.gz.tbi $$prefix.genome.vcf.gz.tbi
+        mv strelka/results/variants/variants.vcf.gz     $$prefix.variants.vcf.gz
+        mv strelka/results/variants/variants.vcf.gz.tbi $$prefix.variants.vcf.gz.tbi
+        rm -r strelka $$bed $$bed.tbi
+        done
+        rm $$links
+        NF
+        exec bash -C -e -u -o pipefail /tmp/.command.sh
+    target: *target
+
+  # MERGE_STRELKA and MERGE_STRELKA_GENOME: one VCF from the per-interval
+  # calls, in interval order. With one interval, the calls are final already.
+  - kind: horus_map
+    id: merge_strelka
+    name: MERGE_STRELKA
+    over: {input_id: samples, as: sample}
+    max_concurrency: 16
+    inputs: [*a_samples, *a_reference, *a_strelka_calls, *a_intervals_split_gz]
+    outputs: [*a_strelka]
+    resources: *r2_4
+    executor: *gatk
+    runtime:
+      kind: command
+      command: |
+        cat > /tmp/.command.sh <<'NF'
+        id=$$(basename ${sample}); . ${reference}/refs.env
+        rm -rf ${strelka} && mkdir -p ${strelka} && cd ${strelka}
+        n=$$(ls ${intervals_split_gz}/*.bed.gz | wc -l)
+        if [ $$n -eq 1 ]; then
+        for f in genome.vcf.gz genome.vcf.gz.tbi variants.vcf.gz variants.vcf.gz.tbi; do cp ${strelka_calls}/*/$$id.strelka.$$f .; done
+        exit 0
+        fi
+        ln -s ${reference}/$$ref_dict .
+        for kind in genome variants; do
+        vcfs=""
+        for bed in ${intervals_split_gz}/*.bed.gz; do
+        vcf=$$id.strelka.$$(basename $$bed .gz).$$kind.vcf.gz; ln -s ${strelka_calls}/*/$$vcf .; vcfs="$$vcfs $$vcf"
+        done
+        gatk --java-options "-Xmx$$(( ${task.resources.memory_gb} * 1024 * 8 / 10 ))M -XX:-UsePerfData" \
+            MergeVcfs \
+            $$(printf -- '--INPUT %s ' $$vcfs) \
+            --OUTPUT $$id.strelka.$$kind.vcf.gz \
+            --SEQUENCE_DICTIONARY $$ref_dict \
+            --TMP_DIR . \
+
+        rm $$vcfs
+        done
+        rm $$ref_dict
         NF
         exec bash -C -e -u -o pipefail /tmp/.command.sh
     target: *target
@@ -901,16 +985,20 @@ edges:
   - {source: fetch_reference, source_output: reference, target: strelka_single, target_input: reference}
   - {source: applybqsr, source_output: recal, target: strelka_single, target_input: recal}
   - {source: tabix_interval_split, source_output: intervals_split_gz, target: strelka_single, target_input: intervals_split_gz}
+  - {source: stage_samples, source_output: samples, target: merge_strelka, target_input: samples}
+  - {source: fetch_reference, source_output: reference, target: merge_strelka, target_input: reference}
+  - {source: strelka_single, source_output: strelka_calls, target: merge_strelka, target_input: strelka_calls}
+  - {source: tabix_interval_split, source_output: intervals_split_gz, target: merge_strelka, target_input: intervals_split_gz}
   - {source: stage_samples, source_output: samples, target: bcftools_stats, target_input: samples}
-  - {source: strelka_single, source_output: strelka, target: bcftools_stats, target_input: strelka}
+  - {source: merge_strelka, source_output: strelka, target: bcftools_stats, target_input: strelka}
   - {source: stage_samples, source_output: samples, target: vcftools_tstv_count, target_input: samples}
-  - {source: strelka_single, source_output: strelka, target: vcftools_tstv_count, target_input: strelka}
+  - {source: merge_strelka, source_output: strelka, target: vcftools_tstv_count, target_input: strelka}
   - {source: intervallisttobed, source_output: intervals_bed, target: vcftools_tstv_count, target_input: intervals_bed}
   - {source: stage_samples, source_output: samples, target: vcftools_tstv_qual, target_input: samples}
-  - {source: strelka_single, source_output: strelka, target: vcftools_tstv_qual, target_input: strelka}
+  - {source: merge_strelka, source_output: strelka, target: vcftools_tstv_qual, target_input: strelka}
   - {source: intervallisttobed, source_output: intervals_bed, target: vcftools_tstv_qual, target_input: intervals_bed}
   - {source: stage_samples, source_output: samples, target: vcftools_summary, target_input: samples}
-  - {source: strelka_single, source_output: strelka, target: vcftools_summary, target_input: strelka}
+  - {source: merge_strelka, source_output: strelka, target: vcftools_summary, target_input: strelka}
   - {source: intervallisttobed, source_output: intervals_bed, target: vcftools_summary, target_input: intervals_bed}
   # multiqc
   - {source: fastqc, source_output: fastqc, target: multiqc, target_input: fastqc}
