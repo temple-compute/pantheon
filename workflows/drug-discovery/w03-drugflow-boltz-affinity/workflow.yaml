@@ -1,6 +1,13 @@
 kind: horus_workflow
 name: DrugFlow Design + Boltz-2 Affinity
 
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
 artifacts:
   - id: protein
     name: Target protein
@@ -105,8 +112,7 @@ tasks:
         curl -fL --retry 3 -o ${checkpoint}.part
         https://zenodo.org/records/14919171/files/drugflow.ckpt
         && mv ${checkpoint}.part ${checkpoint}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: fetch_source
@@ -128,8 +134,7 @@ tasks:
         https://github.com/LPDI-EPFL/DrugFlow.git
         ed6841677ccf3590000624baa757b61ce0bb20aa
         && git -C ${drugflow_src} checkout -q FETCH_HEAD
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: generate
@@ -190,8 +195,7 @@ tasks:
       gpus: 1
       memory_gb: 16
       walltime: "02:00:00"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: prepare_inputs
@@ -231,8 +235,7 @@ tasks:
       args: >-
         --protein ${protein} --sdf ${samples}
         --out ${boltz_inputs} --smiles-map ${smiles}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: predict
@@ -272,8 +275,7 @@ tasks:
       gpus: 1
       memory_gb: 16
       walltime: "04:00:00"
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: rank
@@ -303,8 +305,7 @@ tasks:
       script: scripts/rank.py
       python: python3           # stdlib-only; use the target's python3
       args: --predictions ${predictions} --smiles ${smiles} --out ${deltag_table}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: download_checkpoint
