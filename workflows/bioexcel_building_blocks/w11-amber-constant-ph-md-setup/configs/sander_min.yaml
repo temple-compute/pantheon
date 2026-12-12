@@ -2,6 +2,7 @@ properties:
   simulation_type: minimization
   mdin:
     maxcyc: 500
+    ntwx: 50
     ntr: 1
     restraint_wt: 10
     restraintmask: '"@CA,C,O,N"'

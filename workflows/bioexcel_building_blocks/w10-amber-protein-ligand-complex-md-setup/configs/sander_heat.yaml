@@ -1,6 +1,7 @@
 properties:
   simulation_type: heat
   mdin:
+    ntwx: 500
     nstlim: 2500
     ntr: 1
     restraintmask: '"!:WAT,Cl-,Na+"'

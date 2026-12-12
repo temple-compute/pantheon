@@ -1405,7 +1405,7 @@ tasks:
       kind: command
       command: >-
         sander_mdrun
-        --config '{"properties":{"mdin":{"nstlim":${md_steps},"ntpr":50}}}'
+        --config '{"properties":{"mdin":{"ntwx":50,"nstlim":${md_steps},"ntpr":50}}}'
         --input_top_path ${top_4fs}
         --input_mdin_path ${md_mdin}
         --input_crd_path ${eq10_rst}
