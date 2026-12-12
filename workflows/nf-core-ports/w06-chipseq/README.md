@@ -1,6 +1,6 @@
 # W-53 · nf-core/chipseq (native port)
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-0b7285)](https://os.templecompute.com/library/nf-core-chipseq-88e347?utm_source=github&utm_medium=readme_badge&utm_content=chipseq)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/nf-core-chipseq-88e347?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 ChIP-seq peak calling and QC: a native port of nf-core/chipseq 2.1.0.
 

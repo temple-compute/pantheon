@@ -1,5 +1,7 @@
 # W-04 · Ligand Parameterization (GAFF / ACPype)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/ligand-parameterization-gaff-acpype-72abf2?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 GAFF force-field parameters for a small molecule, ready for GROMACS.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

@@ -1,5 +1,7 @@
 # W-08 · Bounded Loop (Range Map) Showcase
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/bounded-loop-map-showcase-cb40de?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Run N clones of one task over the indices 0..N-1 with a `horus_map`, then sum their outputs: a bounded loop in three tasks.
 
 ![Domain: Engine Showcases](https://img.shields.io/badge/domain-engine--showcases-orange)

@@ -1,5 +1,7 @@
 # W-11 · Protein-Ligand Docking with a Cluster90 Binding Site
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/protein-ligand-docking-with-a-cluster90-binding-site-c9ac12?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Dock a ligand with AutoDock Vina into a binding site inferred from PDB Cluster90 homologs.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

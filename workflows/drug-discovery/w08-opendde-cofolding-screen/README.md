@@ -1,5 +1,7 @@
 # W-36 · OpenDDE Co-folding Screen
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/opendde-co-folding-screen-e257dc?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Co-fold every ligand in a SMILES library with a protein sequence using OpenDDE and rank the predicted complexes by interface confidence.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

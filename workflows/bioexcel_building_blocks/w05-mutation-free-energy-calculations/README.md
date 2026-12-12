@@ -1,5 +1,7 @@
 # W-10 · Mutation Free Energy (pmx, non-equilibrium TI)
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/mutation-free-energy-pmx-non-equilibrium-ti-256dbb?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Alchemical free energy of a point mutation with pmx and GROMACS, estimated by Crooks, BAR and Jarzynski.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

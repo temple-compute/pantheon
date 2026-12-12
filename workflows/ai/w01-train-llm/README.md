@@ -1,5 +1,7 @@
 # W-28 · LLM From Scratch - Pretrain, SFT & Eval
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/llm-from-scratch-pretrain-sft-and-eval-087acb?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Pretrain a decoder-only Transformer from scratch on the Pile, instruction-tune it on Alpaca/Dolly/GSM8K and score GSM8K accuracy.
 
 ![Status: WIP](https://img.shields.io/badge/WIP-red) ![Domain: AI](https://img.shields.io/badge/domain-ai-blue)

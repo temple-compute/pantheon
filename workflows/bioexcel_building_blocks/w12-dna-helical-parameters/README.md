@@ -1,5 +1,7 @@
 # W-17 · DNA Helical Parameters
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/dna-helical-parameters-analysis-b5ba6c?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Every DNA helical parameter, backbone torsion, stiffness and correlation from an MD trajectory, with Curves+ and Canal.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

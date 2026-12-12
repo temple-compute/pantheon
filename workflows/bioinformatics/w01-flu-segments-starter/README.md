@@ -1,5 +1,7 @@
 # W-43 · Influenza Segments Starter
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/influenza-segments-starter-ef2729?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Influenza segment FASTA in, per-segment QC, longest-ORF protein translation and an HTML sample × segment report out.
 
 ![Domain: Bioinformatics](https://img.shields.io/badge/domain-bioinformatics-teal)

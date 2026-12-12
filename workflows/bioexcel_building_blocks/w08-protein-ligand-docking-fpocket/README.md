@@ -1,5 +1,7 @@
 # W-13 · Protein-Ligand Docking into an fpocket Cavity
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/protein-ligand-docking-into-an-fpocket-cavity-9cd1ee?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Dock a ligand with AutoDock Vina into a cavity found by fpocket.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

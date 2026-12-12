@@ -1,5 +1,7 @@
 # W-61 · Elastic Tensor
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/elastic-tensor-d8a0c2?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Full 6×6 elastic tensor, bulk and shear moduli and mechanical stability of a crystal from a machine-learned potential.
 
 ![Domain: Materials](https://img.shields.io/badge/domain-materials-blue)

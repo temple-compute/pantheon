@@ -1,5 +1,7 @@
 # W-18 · ABC MD Setup
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/abc-dna-md-setup-amber-c25148?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Ascona B-DNA Consortium MD setup for a DNA duplex with AmberTools: parmbsc1 topology, OPC water box, salt, hydrogen mass repartitioning, 10-step equilibration and free MD.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

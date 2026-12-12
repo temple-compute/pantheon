@@ -1,5 +1,7 @@
 # W-15 · AMBER Protein-Ligand Complex MD Setup
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/amber-protein-ligand-complex-md-setup-491e68?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Set up, run and analyze AMBER MD of a protein-ligand complex from a PDB entry or an uploaded structure.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

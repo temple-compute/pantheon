@@ -1,5 +1,7 @@
 # W-31 · Cavity Analysis
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/cavity-analysis-across-a-conformational-ensemble-821890?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Detect and filter cavities with fpocket on every structure of a conformational ensemble in parallel, then rank the models by their best cavity's volume, druggability and score.
 
 ![Domain: BioExcel Building Blocks](https://img.shields.io/badge/domain-bioexcel-green)

@@ -1,5 +1,7 @@
 # W-02 · AutoDock Vina Docking
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/autodock-vina-docking-241a08?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 Dock a ligand library into a receptor (uploaded or fetched by PDB ID) with AutoDock Vina and get ranked binding energies per ligand and per pose.
 
 ![Domain: Drug Discovery](https://img.shields.io/badge/domain-drug--discovery-blue)

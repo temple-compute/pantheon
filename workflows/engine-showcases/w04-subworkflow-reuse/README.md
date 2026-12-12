@@ -1,5 +1,7 @@
 # W-27 · Subworkflow Reuse Showcase
 
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/subworkflow-reuse-showcase-60c86c?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+
 One trim-then-shout child workflow written once and reused twice through a YAML anchor, each instance on its own quote.
 
 ![Domain: Engine Showcases](https://img.shields.io/badge/domain-engine--showcases-orange)
