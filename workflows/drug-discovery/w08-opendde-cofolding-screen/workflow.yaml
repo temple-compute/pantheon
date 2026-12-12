@@ -1,5 +1,12 @@
 kind: horus_workflow
 name: OpenDDE Co-folding Screen
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
 artifacts:
   - id: ligands
     name: Candidate ligand library
@@ -62,8 +69,7 @@ tasks:
       script: scripts/prep.py
       python: python3 # stdlib only; GPU nodes have no bare `python`
       args: --fasta ${fasta} --ligands ${ligands} --out ${opendde_inputs}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: predict
@@ -110,8 +116,7 @@ tasks:
         } > opendde.log 2>&1
         || { tr '\r' '\n' < opendde.log | tail -n 40; exit 1; }; } &&
         COPYFILE_DISABLE=1 tar czf ${predictions} --exclude .opendde_preprocessed -C out .
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: rank
@@ -134,8 +139,7 @@ tasks:
       script: scripts/rank.py
       python: python3 # stdlib only; GPU nodes have no bare `python`
       args: --predictions ${predictions} --out ${top_hits}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: prep
