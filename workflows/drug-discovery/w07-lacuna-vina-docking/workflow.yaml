@@ -5,6 +5,14 @@ name: Lacuna + AutoDock Vina Docking
 # the default NMA backend and both detectors) -- no conda or container toolchain
 # needed, unlike the fpocket-based BioBB workflows. uv_python_environment installs
 # it into a venv with `uv pip install` and runs the `lacuna` CLI entrypoint directly.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
+# type that fits the largest request (4 cpus / 16 GB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
 _executor: &executor
   kind: uv_python_environment
   environment_dir: "../../.horus_uv_env_lacuna" # one env per run, shared by all tasks
@@ -168,8 +176,7 @@ tasks:
         --emit-pocket-pdbs
         --output ${pockets} &&
         cp $$R ${pockets}/receptor.pdb
-    target:
-      kind: local
+    target: {ref: node}
 
   # The bridge to downstream docking, mirroring the role select_pocket/box play
   # in W-30: turns the ranked report into per-pocket AutoDock Vina boxes and
@@ -199,8 +206,7 @@ tasks:
         --top 5
         --output ${docking_inputs} &&
         cp ${pockets}/receptor.pdb ${docking_inputs}/receptor.pdb
-    target:
-      kind: local
+    target: {ref: node}
 
   # Boxes and prepares the chosen pocket (the `pocket` input, 0 = rank 1) for
   # real docking; on the KRAS example, 3 is the switch-II cryptic pocket. Two separate output folders, not one
@@ -253,8 +259,7 @@ tasks:
         --box-config ${docking_inputs}/pocket_${pocket}_vina.conf
         --out-receptor ${receptor_box}
         --out-ligands ${ligands_pdbqt}
-    target:
-      kind: local
+    target: {ref: node}
 
   # horus_map: runs its own body once per child of `ligands_pdbqt` (the
   # iterable input named by `over.input_id`), each ligand bound to `over.as`
@@ -307,8 +312,7 @@ tasks:
         --out ${docked}
         --exhaustiveness ${exhaustiveness} --n-poses ${n_poses}
         --cpu ${task.resources.cpus}
-    target:
-      kind: local
+    target: {ref: node}
 
   - kind: horus_task
     id: summary
@@ -335,8 +339,7 @@ tasks:
       script: scripts/summary.py
       python: python3 # summary is stdlib-only; use the target's python3
       args: --results ${docked} --summary ${scores} --poses ${poses}
-    target:
-      kind: local
+    target: {ref: node}
 
   # Turns the JSON report into files the Horus UI renders on its own: a .html
   # file shows as a live page and a .csv as a sortable table, whereas the
@@ -366,8 +369,7 @@ tasks:
       script: scripts/report.py
       python: python3 # stdlib-only; use the target's python3
       args: --pockets ${pockets} --receptor ${pockets}/receptor.pdb --report ${report} --table ${table}
-    target:
-      kind: local
+    target: {ref: node}
 
 edges:
   - source: artifact-receptor
