@@ -516,7 +516,7 @@ tasks:
     runtime:
       kind: command
       command: >-
-        sander_mdrun --config '{"properties":{"simulation_type":"min_vacuo","mdin":{"maxcyc":500,"ntpr":5,"restraintmask":"\":${ligand_code}\"","restraint_wt":500.0}}}' --input_top_path ${top_top} --input_crd_path ${h_min_rst} --output_traj_path ${n_min_traj} --output_rst_path ${n_min_rst} --output_log_path ${n_min_log}
+        sander_mdrun --config '{"properties":{"simulation_type":"min_vacuo","mdin":{"ntwx":50,"maxcyc":500,"ntpr":5,"restraintmask":"\":${ligand_code}\"","restraint_wt":500.0}}}' --input_top_path ${top_top} --input_crd_path ${h_min_rst} --output_traj_path ${n_min_traj} --output_rst_path ${n_min_rst} --output_log_path ${n_min_log}
     target: *target
 
   - kind: horus_task
@@ -810,7 +810,7 @@ tasks:
     runtime:
       kind: command
       command: >-
-        sander_mdrun --config '{"properties":{"simulation_type":"nvt","mdin":{"nstlim":${equilibration_steps},"ntr":1,"restraintmask":"\"!:WAT,Cl-,Na+ & !@H=\"","restraint_wt":5.0}}}' --input_top_path ${ions_top} --input_crd_path ${heat_rst} --input_ref_path ${heat_rst} --output_traj_path ${nvt_traj} --output_rst_path ${nvt_rst} --output_log_path ${nvt_log}
+        sander_mdrun --config '{"properties":{"simulation_type":"nvt","mdin":{"ntwx":500,"nstlim":${equilibration_steps},"ntr":1,"restraintmask":"\"!:WAT,Cl-,Na+ & !@H=\"","restraint_wt":5.0}}}' --input_top_path ${ions_top} --input_crd_path ${heat_rst} --input_ref_path ${heat_rst} --output_traj_path ${nvt_traj} --output_rst_path ${nvt_rst} --output_log_path ${nvt_log}
     target: *target
 
   - kind: horus_task
@@ -869,7 +869,7 @@ tasks:
     runtime:
       kind: command
       command: >-
-        sander_mdrun --config '{"properties":{"simulation_type":"npt","mdin":{"nstlim":${equilibration_steps},"ntr":1,"restraintmask":"\"!:WAT,Cl-,Na+ & !@H=\"","restraint_wt":2.5}}}' --input_top_path ${ions_top} --input_crd_path ${nvt_rst} --input_ref_path ${nvt_rst} --output_traj_path ${npt_traj} --output_rst_path ${npt_rst} --output_log_path ${npt_log}
+        sander_mdrun --config '{"properties":{"simulation_type":"npt","mdin":{"ntwx":500,"nstlim":${equilibration_steps},"ntr":1,"restraintmask":"\"!:WAT,Cl-,Na+ & !@H=\"","restraint_wt":2.5}}}' --input_top_path ${ions_top} --input_crd_path ${nvt_rst} --input_ref_path ${nvt_rst} --output_traj_path ${npt_traj} --output_rst_path ${npt_rst} --output_log_path ${npt_log}
     target: *target
 
   - kind: horus_task
