@@ -2,3 +2,6 @@ properties:
   # Drops water, ions, and the crystal ligand -- only the protein is docked into.
   # Mirrors vs_autodock's step0_extract_protein / --skip_extraction default.
   molecule_type: protein
+  # --no_network: check_structure does not look up ligand names on a remote
+  # service, which makes the step fail when that service does not answer.
+  binary_path: check_structure --no_network

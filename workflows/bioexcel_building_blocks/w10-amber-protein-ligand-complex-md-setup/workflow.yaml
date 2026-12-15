@@ -220,6 +220,7 @@ tasks:
       kind: command
       command: >-
         remove_pdb_water
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${downloaded_pdb}
         --output_pdb_path ${nowat_pdb}
     target: *target
