@@ -221,7 +221,7 @@ tasks:
   - kind: horus_task
     id: extract_molecule
     name: Extract protein chain from PDB
-    description: Extracts the protein chain from the downloaded structure using biobb_structure_utils.
+    description: Extracts the protein chain from the downloaded structure with the BioBB structure checking utility.
     inputs:
       - id: downloaded_pdb
         name: Downloaded PDB structure
@@ -235,10 +235,15 @@ tasks:
     executor: *executor
     runtime:
       kind: command
+      # Same commands as biobb's extract_molecule, plus --no_network: without it
+      # check_structure looks up each ligand's name on a remote service and
+      # exits with an error when that service does not answer.
       command: >-
-        extract_molecule
-        --input_structure_path ${downloaded_pdb}
-        --output_molecule_path ${protein_pdb}
+        check_structure
+        -i ${downloaded_pdb}
+        -o ${protein_pdb}
+        --force_save --non_interactive --no_network
+        command_list --list 'ligands --remove All; water --remove Yes'
     target:
       kind: local
 
