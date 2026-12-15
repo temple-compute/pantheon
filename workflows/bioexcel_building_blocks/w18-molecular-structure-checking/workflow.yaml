@@ -144,6 +144,7 @@ tasks:
       kind: command
       command: >-
         structure_check
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_structure_path ${downloaded_pdb}
         --output_summary_path ${report}
     target: {ref: node}
@@ -227,7 +228,7 @@ tasks:
       kind: command
       command: >-
         fix_altlocs
-        --config "$$(printf '{"properties":{"altlocs":%s}}' ${altlocs})"
+        --config "$$(printf '{"properties":{"altlocs":%s,"binary_path":"check_structure --no_network"}}' ${altlocs})"
         --input_pdb_path ${chains_pdb}
         --output_pdb_path ${altloc_pdb}
     target: {ref: node}
@@ -251,6 +252,7 @@ tasks:
       kind: command
       command: >-
         fix_ssbonds
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${altloc_pdb}
         --output_pdb_path ${ssbonds_pdb}
     target: {ref: node}
@@ -355,6 +357,7 @@ tasks:
       kind: command
       command: >-
         remove_pdb_water
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${hydrogens_pdb}
         --output_pdb_path ${water_pdb}
     target: {ref: node}
@@ -378,6 +381,7 @@ tasks:
       kind: command
       command: >-
         fix_amides
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${water_pdb}
         --output_pdb_path ${amides_pdb}
     target: {ref: node}
@@ -401,6 +405,7 @@ tasks:
       kind: command
       command: >-
         fix_chirality
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${amides_pdb}
         --output_pdb_path ${chiral_pdb}
     target: {ref: node}
@@ -424,6 +429,7 @@ tasks:
       kind: command
       command: >-
         fix_side_chain
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${chiral_pdb}
         --output_pdb_path ${side_chains_pdb}
     target: {ref: node}
@@ -478,6 +484,7 @@ tasks:
       kind: command
       command: >-
         fix_backbone
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${side_chains_pdb}
         --input_fasta_canonical_sequence_path ${fasta}
         --output_pdb_path ${backbone_pdb}
@@ -643,6 +650,7 @@ tasks:
       kind: command
       command: >-
         structure_check
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_structure_path ${final_pdb}
         --output_summary_path ${report_final}
     target: {ref: node}

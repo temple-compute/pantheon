@@ -131,6 +131,7 @@ tasks:
       kind: command
       command: >-
         extract_molecule
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_structure_path ${downloaded_pdb}
         --output_molecule_path ${pdb_protein}
     target: {ref: node}
