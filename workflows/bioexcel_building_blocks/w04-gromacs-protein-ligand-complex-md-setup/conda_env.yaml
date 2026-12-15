@@ -9,3 +9,4 @@ dependencies:
   - biobb_gromacs
   - biobb_analysis
   - biobb_structure_utils
+  - biobb_structure_checking
