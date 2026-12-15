@@ -267,6 +267,7 @@ tasks:
       kind: command
       command: >-
         fix_side_chain
+        --config '{"properties":{"binary_path":"check_structure --no_network"}}'
         --input_pdb_path ${protein_pdb}
         --output_pdb_path ${fixed_pdb}
     target:

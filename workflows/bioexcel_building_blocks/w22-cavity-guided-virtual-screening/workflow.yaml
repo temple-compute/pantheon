@@ -438,7 +438,7 @@ tasks:
       # command line unconverted, and a JSON number crashes the join.
       command: >-
         str_check_add_hydrogens
-        --config '{"properties":{"charges":true,"mode":"ph","ph":"${ph}"}}'
+        --config '{"properties":{"charges":true,"mode":"ph","ph":"${ph}","binary_path":"check_structure --no_network"}}'
         --input_structure_path ${pdb_protein}
         --output_structure_path ${prep_receptor}
     target: {ref: node}

@@ -1,3 +1,6 @@
 properties:
   charges: true
   mode: auto
+  # --no_network: check_structure does not look up ligand names on a remote
+  # service, which makes the step fail when that service does not answer.
+  binary_path: check_structure --no_network
