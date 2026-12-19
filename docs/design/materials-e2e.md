@@ -102,6 +102,6 @@ No run logged an ERROR or a traceback. Every run 2 finished in 0 to 1 s.
 
 ## Evidence
 
-Logs, report copies, zips and screenshots are in the worker scratchpad
-(`/tmp/claude-1000/-home-user-orca-workspaces-pantheon-materials-e2e/e527c84a-5a67-4420-80d8-ca66aff843d1/scratchpad/logs/<w>/run{1,1b,2,3}.log` and `.../scratchpad/shots/<w>.png`). W-60 and W-61 run 1 was
+Logs, report copies, zips and screenshots were kept in the worker's local
+scratch folder (`logs/<w>/run{1,1b,2,3}.log` and `shots/<w>.png`). W-60 and W-61 run 1 was
 repeated (run1b) from a clean state to save the default-parameter report.
