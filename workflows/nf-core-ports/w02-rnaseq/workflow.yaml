@@ -26,7 +26,7 @@ name: nf-core rnaseq
 # runs the tasks, or the gate does not apply.
 
 capacity:
-  local://ubuntu-awow:
+  local://<hostname>:
     cpus: 16
     memory_gb: 31
 max_concurrency: 16

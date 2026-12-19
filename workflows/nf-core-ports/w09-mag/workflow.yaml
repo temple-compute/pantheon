@@ -31,7 +31,7 @@ name: nf-core mag
 # the tasks, or the gate does not apply.
 
 capacity:
-  local://ubuntu-awow:
+  local://<hostname>:
     cpus: 16
     memory_gb: 30
 max_concurrency: 16

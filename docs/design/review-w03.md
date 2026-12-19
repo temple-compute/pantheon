@@ -1,6 +1,6 @@
 # Review: W-39 OpenFF Protein-Ligand MD (`workflows/omsf/w03-openff-protein-ligand-md`)
 
-Branch `chdominguez/omsf-w03-openff` at `f10f835`, reviewed against `feat/omsf-workflows` and
+Branch `omsf-w03-openff` at `f10f835`, reviewed against `feat/omsf-workflows` and
 `docs/plans/omsf-workflows.md` sections 1, 3 (W-39) and 4. Read-only: no workflow code was changed.
 
 Counts: 0 blocker, 4 major, 12 minor.

@@ -35,7 +35,7 @@ capacity: memory-based admission like Nextflow's local executor. The key
 # runs the tasks, or the gate does not apply.
 
 capacity:
-  local://ubuntu-awow:
+  local://<hostname>:
     cpus: 16
     memory_gb: 31
 max_concurrency: 16

@@ -4,7 +4,7 @@
 kind: horus_workflow
 name: nf-core atacseq chained fused
 capacity:
-  local://ubuntu-awow:
+  local://<hostname>:
     cpus: 16
     memory_gb: 31
 max_concurrency: 16

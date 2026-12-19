@@ -1,6 +1,6 @@
 # Review: W-38 `workflows/omsf/w02-openadmet-cyp3a4`
 
-Branch `chdominguez/omsf-w02-admet` at `8f3db12`, diffed against
+Branch `omsf-w02-admet` at `8f3db12`, diffed against
 `feat/omsf-workflows` (`c1535fc`). Checked against
 `docs/plans/omsf-workflows.md` sections 1, 3 and 4. The review is read-only:
 no workflow code was changed.

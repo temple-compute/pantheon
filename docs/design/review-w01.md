@@ -1,6 +1,6 @@
 # Review: W-37 `workflows/omsf/w01-openfe-rbfe-tyk2`
 
-Branch reviewed: `chdominguez/omsf-w01-rbfe` at `2bcf848`, diff against `feat/omsf-workflows`.
+Branch reviewed: `omsf-w01-rbfe` at `2bcf848`, diff against `feat/omsf-workflows`.
 Plan: `docs/plans/omsf-workflows.md` sections 1, 3, 4. Read-only review; no workflow code changed.
 
 Paths below are relative to `workflows/omsf/w01-openfe-rbfe-tyk2/`.
