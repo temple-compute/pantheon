@@ -1,6 +1,6 @@
 # W-90 · OpenFOAM Mesh Convergence
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/SLUG_W90?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/openfoam-mesh-convergence-58e97b?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 Observed order, extrapolated value and grid convergence index of an OpenFOAM case from three or more meshes solved in parallel.
 
@@ -31,8 +31,8 @@ report  observed order, extrapolated value and GCI per quantity             ─�
 | id | Default | Meaning |
 |---|---|---|
 | `reynolds` | 20 | Reynolds number Ubar D / ν, 1 to 45 (the flow must be steady) |
-| `mesh_levels` | `16 24 36` | Cells per quarter of the cylinder, at least three (3,642, 8,196 and 18,432 cells) |
-| `convective_time` | CT_DEFAULT | End time in units of D / Ubar |
+| `mesh_levels` | `16 24 36` | Cells per quarter of the cylinder, at least three (3,672, 8,196 and 18,540 cells) |
+| `convective_time` | 30 | End time in units of D / Ubar |
 | `max_co` | 0.5 | Maximum Courant number for the adaptive time step |
 | `cores` | 1 | Cores per level; above 1 each level is decomposed with scotch and run with `-parallel` |
 

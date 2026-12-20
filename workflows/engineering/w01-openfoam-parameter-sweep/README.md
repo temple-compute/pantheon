@@ -1,6 +1,6 @@
 # W-89 · OpenFOAM Parameter Sweep
 
-[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/SLUG_W89?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
+[![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/openfoam-parameter-sweep-884c0e?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
 Drag, lift, shedding frequency and pressure drop of a cylinder in a channel at every Reynolds number in parallel, with OpenFOAM.
 

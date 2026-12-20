@@ -143,7 +143,7 @@ tasks:
       - {id: cases_in, name: Cases, kind: folder, path: cases/}
     outputs:
       - {id: runs, name: Case results, kind: folder, path: runs/}
-    resources: {cpus: 1, memory_gb: 3, walltime: "00:30:00"}
+    resources: {cpus: 1, memory_gb: 3, walltime: "00:25:00"}
     executor: *openfoam
     runtime:
       kind: command

@@ -347,6 +347,13 @@ def gci(h: tuple[float, float, float], phi: tuple[float, float, float], fs: floa
     if e21 == 0 or e32 == 0 or abs(e21) < 1e-12 * abs(f1) or abs(e32) < 1e-12 * abs(f1):
         out["note"] = "two levels agree to round-off: order not resolvable"
         return out
+    if max(abs(e21), abs(e32)) < 1e-3 * abs(f1):
+        out["note"] = "levels agree within 0.1 %: mesh-independent at this resolution, order not resolvable"
+        return out
+    # Celik et al. (2008): R = e21 / e32; 0 < R < 1 monotonic, R < 0 oscillatory, R > 1 divergent.
+    if e21 / e32 > 1:
+        out["note"] = "divergent: the change grows with refinement, no order or GCI"
+        return out
     s = 1.0 if e32 / e21 > 0 else -1.0
     p = abs(math.log(abs(e32 / e21))) / math.log(r21)
     for _ in range(200):  # fixed-point iteration, first term as the initial guess
