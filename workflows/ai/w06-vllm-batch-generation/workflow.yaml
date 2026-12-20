@@ -48,7 +48,7 @@ artifacts:
 
   - id: system_prompt
     name: System prompt
-    description: Put in front of every chat that has no system message. Leave empty for none.
+    description: Put in front of every chat that does not start with a system message. Leave empty for none.
     kind: string
     path: params/system_prompt.txt
     value: >-

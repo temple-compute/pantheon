@@ -122,6 +122,28 @@ def gpu_info() -> dict:
         return {"gpu": "none", "driver": None, "gpu_memory": None}
 
 
+def check_reply(text: str, finish_reason: str | None, validate=None) -> tuple[object, str | None]:
+    """Parse a reply; return (parsed JSON or None, error or None). validate raises on a schema mismatch."""
+    if finish_reason == "length":
+        return None, "truncated at max_tokens"
+    if validate is None:
+        return None, None
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return None, "not valid JSON"
+    try:
+        validate(parsed)
+    except Exception as e:  # jsonschema.ValidationError
+        return parsed, f"does not match the schema: {getattr(e, 'message', e)}"[:300]
+    return parsed, None
+
+
+def too_long(prompt_tokens: list[int], max_tokens: int, max_model_len: int) -> set[int]:
+    """Positions of prompts that leave no room for a full reply within max_model_len."""
+    return {i for i, n in enumerate(prompt_tokens) if n + max_tokens > max_model_len}
+
+
 def generate(a: argparse.Namespace) -> None:
     t0 = time.time()
     info = gpu_info()
@@ -134,54 +156,84 @@ def generate(a: argparse.Namespace) -> None:
 
     rows = [json.loads(x) for x in Path(a.shard).read_text().splitlines() if x.strip()]
     fmt = read_text(a.output_format)
-    structured = None
+    structured = validate = None
     if fmt == "json":
-        structured = StructuredOutputsParams(json=json.loads(Path(a.schema).read_text()))
+        import jsonschema  # installed with vLLM
+
+        schema = json.loads(Path(a.schema).read_text())
+        validate = jsonschema.validators.validator_for(schema)(schema).validate
+        structured = StructuredOutputsParams(json=schema)
 
     t_load = time.time()
-    llm = LLM(
-        model=read_text(a.model_name),
-        max_model_len=int(read_number(a.max_model_len)),
-        seed=int(read_number(a.seed)),
-    )
+    model = read_text(a.model_name)
+    max_model_len = int(read_number(a.max_model_len))
+    max_tokens = int(read_number(a.max_tokens))
+    llm = LLM(model=model, max_model_len=max_model_len, seed=int(read_number(a.seed)))
     load_s = time.time() - t_load
+
+    # One prompt at or over max_model_len makes vLLM reject the whole chat()
+    # call, so count tokens with the chat template and hold those rows back.
+    from transformers import AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(model)
+    counts = [
+        len(
+            tok.encode(
+                tok.apply_chat_template(r["messages"], tokenize=False, add_generation_prompt=True),
+                add_special_tokens=False,
+            )
+        )
+        for r in rows
+    ]
+    skip = too_long(counts, max_tokens, max_model_len)
+    send = [r for i, r in enumerate(rows) if i not in skip]
 
     # Every sampling field is set here: passing SamplingParams drops the
     # model's generation_config defaults, and max_tokens would default to 16.
     params = SamplingParams(
         temperature=read_number(a.temperature),
         top_p=1.0,
-        max_tokens=int(read_number(a.max_tokens)),
+        max_tokens=max_tokens,
         seed=int(read_number(a.seed)),
         structured_outputs=structured,
     )
     t_gen = time.time()
-    outs = llm.chat([r["messages"] for r in rows], params, use_tqdm=False)
+    outs = llm.chat([r["messages"] for r in send], params, use_tqdm=False) if send else []
     gen_s = time.time() - t_gen
+    by_index = {r["index"]: o for r, o in zip(send, outs, strict=True)}
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     prompt_tok = gen_tok = failed = 0
     with open(out / "outputs.jsonl", "w") as f:
-        for r, o in zip(rows, outs, strict=True):
-            c = o.outputs[0]
-            rec = {
-                "index": r["index"],
-                "id": r["id"],
-                "output": c.text,
-                "finish_reason": c.finish_reason,
-                "prompt_tokens": len(o.prompt_token_ids),
-                "output_tokens": len(c.token_ids),
-            }
-            error = "truncated at max_tokens" if c.finish_reason == "length" else None
-            if structured is not None and error is None:
-                try:
-                    rec["json"] = json.loads(c.text)
-                except json.JSONDecodeError:
-                    error = "not valid JSON"
+        for i, r in enumerate(rows):
+            o = by_index.get(r["index"])
+            if o is None:
+                rec = {
+                    "index": r["index"],
+                    "id": r["id"],
+                    "output": "",
+                    "finish_reason": None,
+                    "prompt_tokens": counts[i],
+                    "output_tokens": 0,
+                }
+                error = f"prompt too long: {counts[i]} tokens + {max_tokens} reply > {max_model_len}"
+            else:
+                c = o.outputs[0]
+                rec = {
+                    "index": r["index"],
+                    "id": r["id"],
+                    "output": c.text,
+                    "finish_reason": c.finish_reason,
+                    "prompt_tokens": len(o.prompt_token_ids),
+                    "output_tokens": len(c.token_ids),
+                }
+                parsed, error = check_reply(c.text, c.finish_reason, validate)
+                if parsed is not None:
+                    rec["json"] = parsed
             rec["error"] = error
             failed += error is not None
-            prompt_tok += rec["prompt_tokens"]
+            prompt_tok += rec["prompt_tokens"] if o is not None else 0
             gen_tok += rec["output_tokens"]
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
@@ -197,12 +249,13 @@ def generate(a: argparse.Namespace) -> None:
         "wall_seconds": round(time.time() - t0, 1),
         "output_tokens_per_s": round(gen_tok / gen_s, 1) if gen_s else None,
         "total_tokens_per_s": round((prompt_tok + gen_tok) / gen_s, 1) if gen_s else None,
-        "requests_per_s": round(len(rows) / gen_s, 2) if gen_s else None,
+        "requests_per_s": round(len(send) / gen_s, 2) if gen_s else None,
         "kv_cache_tokens": getattr(cache, "kv_cache_size_tokens", None),
+        "too_long": len(skip),
         "settings": {
-            "model": read_text(a.model_name),
-            "max_model_len": int(read_number(a.max_model_len)),
-            "max_tokens": int(read_number(a.max_tokens)),
+            "model": model,
+            "max_model_len": max_model_len,
+            "max_tokens": max_tokens,
             "temperature": read_number(a.temperature),
             "output_format": fmt,
         },
@@ -218,7 +271,8 @@ def generate(a: argparse.Namespace) -> None:
 
 def merge(results: str, outputs: str, stats_path: str, report: str) -> dict:
     recs, shards = [], []
-    for d in sorted(p for p in Path(results).iterdir() if p.is_dir()):
+    dirs = [p for p in Path(results).iterdir() if p.is_dir()]
+    for d in sorted(dirs, key=lambda p: (not p.name.isdigit(), int(p.name) if p.name.isdigit() else 0, p.name)):
         shards.append(json.loads((d / "stats.json").read_text()))
         recs += [json.loads(x) for x in (d / "outputs.jsonl").read_text().splitlines() if x.strip()]
     recs.sort(key=lambda r: r["index"])
@@ -230,6 +284,7 @@ def merge(results: str, outputs: str, stats_path: str, report: str) -> dict:
     total = {
         "requests": len(recs),
         "failed": sum(r["error"] is not None for r in recs),
+        "too_long": sum(s.get("too_long", 0) for s in shards),
         "shards": len(shards),
         "prompt_tokens": sum(s["prompt_tokens"] for s in shards),
         "output_tokens": out_tok,
@@ -255,6 +310,7 @@ def render(doc: dict, recs: list[dict]) -> str:
         "shard",
         "requests",
         "failed",
+        "too_long",
         "prompt_tokens",
         "output_tokens",
         "load_seconds",
@@ -300,6 +356,18 @@ def selftest() -> None:
     import tempfile
 
     assert param("x" * 600) == "x" * 600
+
+    # replies: cut, not JSON, wrong schema, good; prompts that leave no room for the reply
+    def need_a(doc):
+        if "a" not in doc:
+            raise ValueError("'a' is a required property")
+
+    assert check_reply('{"a": 1}', "length", need_a) == (None, "truncated at max_tokens")
+    assert check_reply("{oops", "stop", need_a) == (None, "not valid JSON")
+    assert check_reply('{"b": 1}', "stop", need_a)[1].startswith("does not match the schema")
+    assert check_reply('{"a": 1}', "stop", need_a) == ({"a": 1}, None)
+    assert check_reply("free text", "stop") == (None, None)
+    assert too_long([100, 3840, 3841, 5000], 256, 4096) == {2, 3}
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         lines = [json.dumps({"id": f"r{i}", "prompt": f"q{i}"}) for i in range(5)]
