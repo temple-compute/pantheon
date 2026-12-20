@@ -53,7 +53,7 @@ artifacts:
   - &mesh_level
     id: mesh_level
     name: Mesh level
-    description: Cells per quarter of the cylinder; every other block scales with it (24 gives 8,196 cells). At 24 each case took 5 to 9 min; at low Re the time grows about as level^4, so 40 takes about an hour.
+    description: Cells per quarter of the cylinder; every other block scales with it (24 gives 8,196 cells). At 24 each case took 4 to 7 min; at low Re the time grows about as level^4, so 40 takes about an hour.
     kind: number
     path: params/mesh_level.json
     value: 24
@@ -143,7 +143,7 @@ tasks:
       - {id: cases_in, name: Cases, kind: folder, path: cases/}
     outputs:
       - {id: runs, name: Case results, kind: folder, path: runs/}
-    # Defaults take 5 to 9 min per case; the 2 h limit leaves room for the
+    # Defaults take 4 to 7 min per case; the 2 h limit leaves room for the
     # input maxima one at a time. Raise it when combining them.
     resources: {cpus: 1, memory_gb: 3, walltime: "02:00:00"}
     executor: *openfoam

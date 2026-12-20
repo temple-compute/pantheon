@@ -2,7 +2,7 @@
 
 [![Run on Horus](https://img.shields.io/badge/Run%20on-Horus-4B32C3)](https://os.templecompute.com/library/openfoam-parameter-sweep-884c0e?utm_source=github&utm_medium=readme&utm_campaign=run-badge)
 
-Drag, lift, shedding frequency and pressure drop of a cylinder in a channel at every Reynolds number in parallel, with OpenFOAM.
+Drag, lift, shedding frequency and pressure drop of the Schäfer-Turek cylinder in a channel at every Reynolds number in parallel, with OpenFOAM.
 
 ![Domain: Engineering](https://img.shields.io/badge/domain-engineering-blue)
 
@@ -12,7 +12,7 @@ The workflow runs one built-in case, the 2D cylinder-in-a-channel benchmark of S
 
 The pressure difference uses the wall pressure in front of and behind the cylinder. The wall pressure is `zeroGradient`, so a probe on the wall reads the first cell's value, half a cell away; setup instead places probes on the first three interior grid points along the stagnation line on each side, read with `cellPoint`, and the report extrapolates them to the wall. The report also lists the wall-cell value as `dp_cell`.
 
-In this workflow's test runs, PISO mode let the time step grow at Re 20 until the drag settled near 36 instead of 5.58; a smaller step gave the reference value. Setup therefore caps `maxDeltaT` at Δr²/ν of the first cell at the cylinder for every case. This is what was seen on this case, not a general rule.
+In this workflow's test runs, PISO mode let the time step grow at Re 20 until the drag settled near 36 instead of 5.58 (Horus run cbf01937); a smaller step gave 5.578 (run 018d7ff6). Setup therefore caps `maxDeltaT` at Δr²/ν of the first cell at the cylinder for every case. This is what was seen on this case, not a general rule.
 
 To run another case, or sweep another value, write a new workflow with the same three steps: `scripts/cylinder.py` is written for this geometry (diameter, channel, mesh keys, probe points, reference checks).
 
@@ -33,6 +33,20 @@ report  coefficients per Re, reference checks and plots                    ─�
 - `runs/re_<Re>/`: the function object files, the parameters, and the first and last lines of each log. Field files are not kept.
 
 A case whose solver fails stays in the table with its status and keeps its logs. A case killed by its time or memory limit is dropped and listed under the cases without results. The other cases still finish.
+
+## Measured results
+
+One run on the defaults (Horus run 9ebe2e39, 14 minutes, 0.06 tokens, one m7i.xlarge):
+
+| Re | Cd (max) | Cl (max) | St | dp | dp_cell | Solver time |
+|---|---|---|---|---|---|---|
+| 20 | 5.5776 | 0.0108 | | 0.11734 | 0.11676 | 386 s |
+| 40 | 4.0341 | -0.0090 | | 0.40871 | 0.40708 | 226 s |
+| 60 | 3.5262 | 0.4295 | 0.2748 | 0.88634 | 0.88337 | 277 s |
+| 80 | 3.3342 | 0.7990 | 0.2866 | 1.57637 | 1.57193 | 250 s |
+| 100 | 3.2455 | 1.0916 | 0.2937 | 2.49686 | 2.49084 | 261 s |
+
+At Re 20 the drag, lift and extrapolated pressure difference are all inside the Schäfer and Turek intervals (5.57-5.59, 0.0104-0.0110, 0.1172-0.1176); the wall-cell value is not. At Re 100 and level 24 only the pressure difference is inside. Each case wrote 6-22 MB, almost all of it the coefficient and probe files written every step.
 
 ## Parameters
 
