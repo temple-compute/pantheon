@@ -5,7 +5,7 @@
 [![Stars](https://img.shields.io/github/stars/temple-compute/pantheon?style=social)](https://github.com/temple-compute/pantheon/stargazers)
 [![Horus Runtime](https://img.shields.io/badge/runtime-horus--runtime-4B32C3)](https://github.com/temple-compute/horus-runtime)
 
-> Production-ready workflows for the **Horus Runtime**: materials properties, LLM training and fine-tuning, molecular dynamics, virtual screening, nf-core pipelines and more. Each workflow is a multi-stage pipeline that routes every stage to the right cluster type automatically: HPC, cloud, or local.
+> Production-ready workflows for the **Horus Runtime**: materials properties, CFD, LLM training and fine-tuning, molecular dynamics, virtual screening, nf-core pipelines and more. Each workflow is a multi-stage pipeline that routes every stage to the right cluster type automatically: HPC, cloud, or local.
 
 **Why Pantheon?** Stop writing glue code. Declare your pipeline once and Horus runs it across heterogeneous compute, streams logs live, retries failures, and produces typed artifacts you can trace.
 
@@ -149,6 +149,13 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-83 | [XPS Batch](workflows/materials/w15-xps-batch/README.md) | Binding-energy calibration, Shirley areas, atomic % and a figure for every region of every VAMAS file in a folder, with vamas |
 | W-84 | [Vibrational Spectra Batch](workflows/materials/w16-vibrational-spectra-batch/README.md) | CSV, arPLS baseline, peak table and figure for every Raman and IR file in a folder (WDF, SPA, SPC, OPUS, JCAMP-DX), with SpectroChemPy and pybaselines |
 | W-85 | [Thermal Analysis Batch](workflows/materials/w17-thermal-analysis-batch/README.md) | DSC onsets, peaks, enthalpies and Tg and TGA mass-loss steps for every NETZSCH, TA Instruments or text-export run in a folder, with pyngb |
+
+### Engineering
+
+| ID | Workflow | Description |
+|---|---|---|
+| W-89 | [OpenFOAM Parameter Sweep](workflows/engineering/w01-openfoam-parameter-sweep/README.md) | One OpenFOAM case per Reynolds number in parallel for a cylinder in a channel (ESI v2606, pimpleFoam), then drag, lift, Strouhal number and pressure difference per Re, checked against the Schäfer-Turek benchmark |
+| W-90 | [OpenFOAM Mesh Convergence](workflows/engineering/w02-openfoam-mesh-convergence/README.md) | The same OpenFOAM case on three or more meshes in parallel, then observed order, extrapolated value and grid convergence index for drag, lift and pressure difference |
 
 ### AI
 

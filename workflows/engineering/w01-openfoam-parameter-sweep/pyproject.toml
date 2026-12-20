@@ -1,0 +1,9 @@
+[project]
+name = "w01-openfoam-parameter-sweep"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+  "horus-docker",
+  "horus-environments>=0.1.8",
+  "horus-runtime>=0.12.0",
+]

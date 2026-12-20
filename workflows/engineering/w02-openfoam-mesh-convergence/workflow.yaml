@@ -1,0 +1,188 @@
+kind: horus_workflow
+name: OpenFOAM Mesh Convergence
+# Cylinder in a channel (the 2D Schaefer-Turek benchmark, steady at Re 20)
+# on three or more meshes: setup writes one case per mesh level ->
+# [map] blockMesh, checkMesh and pimpleFoam (ESI OpenFOAM v2606) per case ->
+# observed order, extrapolated value and grid convergence index (Celik et
+# al. 2008) for drag, lift and pressure difference.
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
+# 16 GiB) runs two levels at once, one core each. To run on this machine
+# instead, set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+# Python for setup and report. environment_dir resolves against
+# <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_py: &py
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w90"
+  python: "3.12"
+  env:
+    MPLBACKEND: Agg
+  requirements:
+    - "numpy==2.3.5"
+    - "matplotlib==3.10.8"
+
+# The official ESI OpenFOAM v2606 image. Its entrypoint loads the OpenFOAM
+# environment before running the command; `user: host` keeps the outputs
+# owned by the node user.
+_openfoam: &openfoam
+  kind: docker
+  image: opencfd/openfoam-run:2606
+  user: host
+
+artifacts:
+  - id: case
+    name: Case template
+    description: OpenFOAM case (0/, constant/, system/) whose system/parameters holds Re, the inlet profile, the mesh counts and the end time; setup writes one copy per mesh level. The default is the 2D Schaefer-Turek channel with a cylinder.
+    kind: folder
+    path: examples/cylinder/
+
+  - &reynolds
+    id: reynolds
+    name: Reynolds number
+    description: Re = Ubar D / nu. The study needs a steady flow; this channel sheds vortices above about 45.
+    kind: number
+    path: params/reynolds.json
+    value: 20
+    min: 1
+    max: 45
+    step: 1
+
+  - &mesh_levels
+    id: mesh_levels
+    name: Mesh levels
+    description: Cells per quarter of the cylinder, at least three, separated by spaces or commas; every other block scales with it. A refinement ratio of 1.3 or more between levels is best; 16 24 36 gives 3,642, 8,196 and 18,432 cells.
+    kind: string
+    path: params/mesh_levels.txt
+    value: 16 24 36
+    max_length: 100
+
+  - &convective_time
+    id: convective_time
+    name: Simulated time (convective units)
+    description: End time in units of D / Ubar. At Re 20 to 40 the drag is steady to five digits by about 25; the report lists how much Cd still moved over the last tenth.
+    kind: number
+    path: params/convective_time.json
+    value: 30
+    min: 10
+    max: 1000
+    step: 1
+
+  - &max_co
+    id: max_co
+    name: Maximum Courant number
+    kind: number
+    path: params/max_co.json
+    value: 0.5
+    min: 0.1
+    max: 1
+    step: 0.05
+
+  - &cores
+    id: cores
+    name: Cores per case
+    description: More than 1 decomposes each case with scotch and runs pimpleFoam -parallel; raise it only together with the instance size.
+    kind: number
+    path: params/cores.json
+    value: 1
+    min: 1
+    max: 64
+    step: 1
+
+  - id: run_script
+    name: Case runner
+    description: Shell script that meshes, checks and solves one case and keeps only the files the report reads.
+    kind: file
+    path: scripts/run_case.sh
+
+tasks:
+  - kind: horus_task
+    id: setup
+    name: Write cases
+    description: One case per mesh level from the template, with the inlet velocity, mesh counts and end time filled in.
+    inputs:
+      - {id: case, name: Case template, kind: folder, path: examples/cylinder/}
+      - {id: run_script, name: Case runner, kind: file, path: scripts/run_case.sh}
+      - *reynolds
+      - *mesh_levels
+      - *convective_time
+      - *max_co
+      - *cores
+    outputs:
+      - {id: cases, name: Cases, kind: folder, path: cases/}
+      - {id: study_setup, name: Study setup, kind: file, path: results/setup.json}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:10:00"}
+    executor: *py
+    runtime:
+      kind: python_script
+      script: scripts/cylinder.py
+      args: >-
+        setup --mode levels --case ${case} --run-script ${run_script}
+        --values ${mesh_levels} --re ${reynolds}
+        --convective-time ${convective_time} --max-co ${max_co} --np ${cores}
+        --out-cases ${cases} --out-setup ${study_setup}
+    target: {ref: node}
+
+  # One clone per case folder; ${runs} is the clone's slot dir. A case that
+  # fails keeps its logs and is listed in the report.
+  - kind: horus_map
+    id: solve
+    name: Mesh and solve
+    description: blockMesh, checkMesh and pimpleFoam per case; keeps the force coefficients, pressure probes and short logs.
+    over:
+      input_id: cases_in
+      as: item
+    slot_names: item
+    on_item_failure: drop
+    max_concurrency: 2
+    inputs:
+      - {id: cases_in, name: Cases, kind: folder, path: cases/}
+    outputs:
+      - {id: runs, name: Case results, kind: folder, path: runs/}
+    resources: {cpus: 1, memory_gb: 3, walltime: "01:00:00"}
+    executor: *openfoam
+    runtime:
+      kind: command
+      command: bash ${item}/run_case.sh ${item} ${runs}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: report
+    name: Convergence report
+    inputs:
+      - {id: runs, name: Case results, kind: folder, path: runs/}
+      - {id: study_setup, name: Study setup, kind: file, path: results/setup.json}
+    outputs:
+      - {id: report, name: Report, kind: file, path: results/report.html}
+      - {id: summary, name: Summary, kind: file, path: results/summary.csv}
+      - {id: summary_json, name: Summary (JSON), kind: file, path: results/summary.json}
+      - {id: plot, name: Plot, kind: file, path: results/convergence.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *py
+    runtime:
+      kind: python_script
+      script: scripts/cylinder.py
+      args: >-
+        gci --setup ${study_setup} --runs ${runs}
+        --out-csv ${summary} --out-json ${summary_json} --out-png ${plot} --out-html ${report}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-case, source_output: case, target: setup, target_input: case}
+  - {source: artifact-reynolds, source_output: reynolds, target: setup, target_input: reynolds}
+  - {source: artifact-mesh_levels, source_output: mesh_levels, target: setup, target_input: mesh_levels}
+  - {source: artifact-convective_time, source_output: convective_time, target: setup, target_input: convective_time}
+  - {source: artifact-max_co, source_output: max_co, target: setup, target_input: max_co}
+  - {source: artifact-cores, source_output: cores, target: setup, target_input: cores}
+  - {source: artifact-run_script, source_output: run_script, target: setup, target_input: run_script}
+  - {source: setup, source_output: cases, target: solve, target_input: cases_in}
+  - {source: solve, source_output: runs, target: report, target_input: runs}
+  - {source: setup, source_output: study_setup, target: report, target_input: study_setup}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
