@@ -1,0 +1,156 @@
+kind: horus_workflow
+name: Vibrational Spectra Batch
+# renishawWiRE, spectrochempy and jcamp readers with a pybaselines baseline over a folder of Raman and IR files:
+# [map] CSV, baseline, peak table and a figure per file -> summary table and overlay.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it. To run on this machine instead, set `node`
+# to `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w84"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+  requirements:
+    - "renishawWiRE==0.1.16"
+    - "spectrochempy==1.4.0"
+    - "jcamp==1.3.2"
+    - "pybaselines==1.2.1"
+    - "praxis-sci==1.0.0"
+
+artifacts:
+  - id: spectra
+    name: Spectra
+    description: Folder of Raman and IR files, one spectrum per file - Renishaw .wdf, Thermo OMNIC .spa, Galactic .spc, Bruker OPUS (.0, .1 ...) or JCAMP-DX .dx/.jdx. The format is read from the file, not the extension.
+    kind: folder
+    path: examples/spectra/
+
+  - &technique
+    id: technique
+    name: Technique
+    kind: choice
+    path: params/technique.json
+    value: auto
+    options:
+      - {value: auto, label: From the file}
+      - {value: raman, label: Raman}
+      - {value: ir, label: IR}
+
+  - &baseline_lam
+    id: baseline_lam
+    name: Baseline smoothness (arPLS lam, 0 = none)
+    kind: number
+    path: params/baseline_lam.json
+    value: 1000000
+    min: 0
+    max: 1000000000
+    step: 1000
+
+  - &min_prominence_pct
+    id: min_prominence_pct
+    name: Minimum peak prominence (% of max)
+    kind: number
+    path: params/min_prominence_pct.json
+    value: 5
+    min: 0.5
+    max: 50
+    step: 0.5
+
+  - &max_peaks
+    id: max_peaks
+    name: Peaks per spectrum
+    kind: number
+    path: params/max_peaks.json
+    value: 20
+    min: 1
+    max: 60
+    step: 1
+
+  - &style
+    id: style
+    name: Figure style
+    kind: choice
+    path: params/style.json
+    value: nature
+    options:
+      - {value: nature, label: Nature}
+      - {value: science, label: Science}
+      - {value: acs, label: ACS}
+      - {value: elsevier, label: Elsevier}
+      - {value: wiley, label: Wiley}
+      - {value: rsc, label: RSC}
+      - {value: springer, label: Springer}
+      - {value: ieee, label: IEEE}
+      - {value: mdpi, label: MDPI}
+
+tasks:
+  # One clone per file; ${per_file} is the clone's slot dir (per_file/<name>/).
+  - kind: horus_map
+    id: analyse
+    name: Analyse spectra
+    description: Reads the file by its header, converts transmittance to absorbance, subtracts an arPLS baseline, finds peaks and plots the spectrum.
+    over:
+      input_id: spectra
+      as: item
+    slot_names: item
+    on_item_failure: drop  # an unreadable file becomes a skipped row, not a failed run
+    max_concurrency: 4
+    inputs:
+      - {id: spectra, name: Spectra, kind: folder, path: examples/spectra/}
+      - *technique
+      - *baseline_lam
+      - *min_prominence_pct
+      - *max_peaks
+      - *style
+    outputs:
+      - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:20:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/vib.py
+      args: >-
+        analyse --file ${item} --out ${per_file} --technique ${technique} --baseline-lam ${baseline_lam}
+        --min-prominence-pct ${min_prominence_pct} --max-peaks ${max_peaks} --style ${style}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per file with its reader, range, strongest peaks and flags, and a stacked overlay.
+    inputs:
+      - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+      - {id: spectra, name: Spectra, kind: folder, path: examples/spectra/}
+      - *style
+    outputs:
+      - {id: table, name: Summary table, kind: file, path: results/spectra_summary.csv}
+      - {id: overlay, name: Overlay figure, kind: file, path: results/overlay.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/vib.py
+      args: summary --results ${per_file} --out-csv ${table} --out-figure ${overlay} --style ${style} --runs ${spectra}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-spectra, source_output: spectra, target: analyse, target_input: spectra}
+  - {source: artifact-spectra, source_output: spectra, target: summary, target_input: spectra}
+  - {source: artifact-technique, source_output: technique, target: analyse, target_input: technique}
+  - {source: artifact-baseline_lam, source_output: baseline_lam, target: analyse, target_input: baseline_lam}
+  - {source: artifact-min_prominence_pct, source_output: min_prominence_pct, target: analyse, target_input: min_prominence_pct}
+  - {source: artifact-max_peaks, source_output: max_peaks, target: analyse, target_input: max_peaks}
+  - {source: artifact-style, source_output: style, target: analyse, target_input: style}
+  - {source: analyse, source_output: per_file, target: summary, target_input: per_file}
+  - {source: artifact-style, source_output: style, target: summary, target_input: style}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

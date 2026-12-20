@@ -1,0 +1,152 @@
+kind: horus_workflow
+name: XPS Batch
+# vamas over a folder of XPS VAMAS (.vms) files:
+# [map] energy calibration, background, area, main peak and a figure per region, atomic % from RSFs -> summary table and overlay.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it. To run on this machine instead, set `node`
+# to `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w83"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+  requirements:
+    - "vamas==0.2.0"
+    - "praxis-sci==1.0.0"
+
+artifacts:
+  - id: spectra
+    name: XPS files
+    description: Folder of VAMAS (.vms) files, one sample per file; every block (survey and regions) is analysed.
+    kind: folder
+    path: examples/spectra/
+
+  - &background
+    id: background
+    name: Background
+    kind: choice
+    path: params/background.json
+    value: shirley
+    options:
+      - {value: shirley, label: Shirley (iterated)}
+      - {value: linear, label: Straight line between the end points}
+
+  - &calibration
+    id: calibration
+    name: Energy calibration
+    kind: choice
+    path: params/calibration.json
+    value: file
+    options:
+      - {value: file, label: From the file (CasaXPS calibration)}
+      - {value: c1s, label: C 1s maximum at the reference value}
+      - {value: none, label: None (measured scale)}
+
+  - &c1s_be
+    id: c1s_be
+    name: C 1s reference (eV)
+    description: Used only with the C 1s calibration.
+    kind: number
+    path: params/c1s_be.json
+    value: 284.8
+    min: 280
+    max: 290
+    step: 0.01
+
+  - &rsf
+    id: rsf
+    name: Sensitivity factors
+    description: Your instrument's RSFs as 'C1s=0.278;O1s=0.78'; none = the RSFs in the file's CasaXPS regions, else areas only.
+    kind: string
+    path: params/rsf.json
+    value: none
+
+  - &style
+    id: style
+    name: Figure style
+    kind: choice
+    path: params/style.json
+    value: nature
+    options:
+      - {value: nature, label: Nature}
+      - {value: science, label: Science}
+      - {value: acs, label: ACS}
+      - {value: elsevier, label: Elsevier}
+      - {value: wiley, label: Wiley}
+      - {value: rsc, label: RSC}
+      - {value: springer, label: Springer}
+      - {value: ieee, label: IEEE}
+      - {value: mdpi, label: MDPI}
+
+tasks:
+  # One clone per file; ${per_file} is the clone's slot dir (per_file/<name>/).
+  - kind: horus_map
+    id: analyse
+    name: Analyse files
+    description: Binding-energy scale, background and area per region, main peak position and FWHM, atomic % when RSFs exist, a figure per region.
+    over:
+      input_id: spectra
+      as: item
+    slot_names: item
+    on_item_failure: drop  # an unreadable file becomes a skipped row, not a failed run
+    max_concurrency: 4
+    inputs:
+      - {id: spectra, name: XPS files, kind: folder, path: examples/spectra/}
+      - *background
+      - *calibration
+      - *c1s_be
+      - *rsf
+      - *style
+    outputs:
+      - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:20:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/xps.py
+      args: >-
+        analyse --file ${item} --out ${per_file} --background ${background}
+        --calibration ${calibration} --c1s-be ${c1s_be} --rsf ${rsf} --style ${style}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per region of every file and a stacked overlay of the surveys.
+    inputs:
+      - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+      - {id: spectra, name: XPS files, kind: folder, path: examples/spectra/}
+      - *style
+    outputs:
+      - {id: table, name: Region table, kind: file, path: results/xps_regions.csv}
+      - {id: overlay, name: Survey overlay, kind: file, path: results/surveys.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/xps.py
+      args: summary --results ${per_file} --out-csv ${table} --out-figure ${overlay} --style ${style} --runs ${spectra}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-spectra, source_output: spectra, target: analyse, target_input: spectra}
+  - {source: artifact-spectra, source_output: spectra, target: summary, target_input: spectra}
+  - {source: artifact-background, source_output: background, target: analyse, target_input: background}
+  - {source: artifact-calibration, source_output: calibration, target: analyse, target_input: calibration}
+  - {source: artifact-c1s_be, source_output: c1s_be, target: analyse, target_input: c1s_be}
+  - {source: artifact-rsf, source_output: rsf, target: analyse, target_input: rsf}
+  - {source: artifact-style, source_output: style, target: analyse, target_input: style}
+  - {source: analyse, source_output: per_file, target: summary, target_input: per_file}
+  - {source: artifact-style, source_output: style, target: summary, target_input: style}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
