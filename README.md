@@ -140,6 +140,9 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-66 | [ApproxNEB Ion Migration](workflows/materials/w07-mlff-approxneb/README.md) | Migration barriers for a working ion in a host lattice with ApproxNEB, every image relaxed in parallel with an ML potential |
 | W-67 | [Relax and Stability Screen](workflows/materials/w08-mlff-relax-screen/README.md) | Relax a structure library in parallel with an ML potential and rank it by energy above the convex hull |
 | W-76 | [LAMMPS EAM Temperature Sweep](workflows/materials/w09-lammps-eam-temperature-sweep/README.md) | Heating, cooling and solid-liquid coexistence NPT runs with LAMMPS at every temperature in parallel: melting point bracket, thermal expansion, heat capacity and diffusion from an EAM potential |
+| W-77 | [XRD Batch](workflows/materials/w09-xrd-batch/README.md) | Peaks, d-spacings, Scherrer and Williamson-Hall crystallite sizes and a journal-style figure for every powder XRD scan in a folder, with Praxis |
+| W-78 | [Battery Cycling Batch](workflows/materials/w10-battery-cycling-batch/README.md) | Capacity fade, cycle life, coulombic efficiency and dQ/dV for every Bio-Logic cell file in a folder, with Praxis and galvani |
+| W-79 | [EIS Circuit Fit Sweep](workflows/materials/w11-eis-circuit-fit-sweep/README.md) | Lin-KK check, equivalent-circuit fit and Nyquist and Bode figures for every impedance spectrum in a folder, with Praxis and impedance.py |
 
 ### AI
 

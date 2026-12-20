@@ -1,0 +1,121 @@
+kind: horus_workflow
+name: EIS Circuit Fit Sweep
+# Praxis (praxis-sci 1.0.0) loading plus impedance.py fitting over a folder of EIS files:
+# [map] lin-KK check, equivalent-circuit fit and Nyquist/Bode figure per spectrum -> summary table and overlay.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it. To run on this machine instead, set `node`
+# to `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w79"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+  requirements:
+    - "praxis-sci[biologic]==1.0.0"
+    - "galvani==0.5.0"
+    - "impedance==1.7.1"
+
+artifacts:
+  - id: spectra
+    name: EIS files
+    description: Folder of impedance files (Bio-Logic .mpr PEIS/GEIS, or .csv/.txt with frequency, Re(Z) and Im(Z) columns); several spectra per file are fitted one by one.
+    kind: folder
+    path: examples/spectra/
+
+  - &circuit
+    id: circuit
+    name: Circuit (impedance.py syntax)
+    kind: string
+    path: params/circuit.json
+    value: R0-p(R1,CPE1)-W1
+
+  - &weighting
+    id: weighting
+    name: Fit weighting
+    kind: choice
+    path: params/weighting.json
+    value: modulus
+    options:
+      - {value: modulus, label: 1/|Z| (proportional)}
+      - {value: none, label: None (unit weights)}
+
+  - &style
+    id: style
+    name: Figure style
+    kind: choice
+    path: params/style.json
+    value: nature
+    options:
+      - {value: nature, label: Nature}
+      - {value: science, label: Science}
+      - {value: acs, label: ACS}
+      - {value: elsevier, label: Elsevier}
+      - {value: wiley, label: Wiley}
+      - {value: rsc, label: RSC}
+      - {value: springer, label: Springer}
+      - {value: ieee, label: IEEE}
+      - {value: mdpi, label: MDPI}
+
+tasks:
+  # One clone per file; ${per_file} is the clone's slot dir (per_file/<name>/).
+  - kind: horus_map
+    id: fit
+    name: Fit spectra
+    description: Drops inductive points, runs lin-KK, fits the circuit with starting values from the data and plots Nyquist and Bode.
+    over:
+      input_id: spectra
+      as: item
+    slot_names: item
+    max_concurrency: 4
+    inputs:
+      - {id: spectra, name: EIS files, kind: folder, path: examples/spectra/}
+      - *circuit
+      - *weighting
+      - *style
+    outputs:
+      - {id: per_file, name: Per-file fits, kind: folder, path: per_file/}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:20:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/eis.py
+      args: fit --file ${item} --out ${per_file} --circuit ${circuit} --weighting ${weighting} --style ${style}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per spectrum with KK residuals, fit quality and parameters, and a Nyquist overlay.
+    inputs:
+      - {id: per_file, name: Per-file fits, kind: folder, path: per_file/}
+      - *style
+    outputs:
+      - {id: table, name: Fit table, kind: file, path: results/eis_fits.csv}
+      - {id: nyquist, name: Nyquist overlay, kind: file, path: results/nyquist.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/eis.py
+      args: summary --results ${per_file} --out-csv ${table} --out-figure ${nyquist} --style ${style}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-spectra, source_output: spectra, target: fit, target_input: spectra}
+  - {source: artifact-circuit, source_output: circuit, target: fit, target_input: circuit}
+  - {source: artifact-weighting, source_output: weighting, target: fit, target_input: weighting}
+  - {source: artifact-style, source_output: style, target: fit, target_input: style}
+  - {source: fit, source_output: per_file, target: summary, target_input: per_file}
+  - {source: artifact-style, source_output: style, target: summary, target_input: style}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

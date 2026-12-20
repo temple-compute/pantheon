@@ -1,0 +1,162 @@
+kind: horus_workflow
+name: XRD Batch
+# Praxis (praxis-sci 1.0.0) over a folder of powder XRD scans:
+# [map] peaks, d-spacings, Scherrer sizes, Williamson-Hall and a figure per scan -> summary table and overlay.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it. To run on this machine instead, set `node`
+# to `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w77"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+  requirements:
+    - "praxis-sci==1.0.0"
+
+artifacts:
+  - id: scans
+    name: XRD scans
+    description: Folder of powder XRD scans, one per file (Bruker .brml, PANalytical .xrdml, or two-column .xy/.csv/.txt).
+    kind: folder
+    path: examples/scans/
+
+  - &wavelength
+    id: wavelength
+    name: Wavelength (Å, 0 = from file)
+    kind: number
+    path: params/wavelength.json
+    value: 0
+    min: 0
+    max: 3
+    step: 0.00001
+
+  - &instrument_fwhm
+    id: instrument_fwhm
+    name: Instrument FWHM (°)
+    description: FWHM of a line-profile standard (e.g. LaB6) on the same instrument and optics; 0 = no correction.
+    kind: number
+    path: params/instrument_fwhm.json
+    value: 0
+    min: 0
+    max: 1
+    step: 0.001
+
+  - &scherrer_k
+    id: scherrer_k
+    name: Scherrer constant K
+    kind: number
+    path: params/scherrer_k.json
+    value: 0.9
+    min: 0.5
+    max: 1.5
+    step: 0.01
+
+  - &min_height_pct
+    id: min_height_pct
+    name: Minimum peak prominence (% of max)
+    kind: number
+    path: params/min_height_pct.json
+    value: 5
+    min: 0.5
+    max: 50
+    step: 0.5
+
+  - &max_peaks
+    id: max_peaks
+    name: Peaks fitted per scan
+    kind: number
+    path: params/max_peaks.json
+    value: 12
+    min: 1
+    max: 40
+    step: 1
+
+  - &style
+    id: style
+    name: Figure style
+    kind: choice
+    path: params/style.json
+    value: nature
+    options:
+      - {value: nature, label: Nature}
+      - {value: science, label: Science}
+      - {value: acs, label: ACS}
+      - {value: elsevier, label: Elsevier}
+      - {value: wiley, label: Wiley}
+      - {value: rsc, label: RSC}
+      - {value: springer, label: Springer}
+      - {value: ieee, label: IEEE}
+      - {value: mdpi, label: MDPI}
+
+tasks:
+  # One clone per scan; ${per_scan} is the clone's slot dir (per_scan/<name>/).
+  - kind: horus_map
+    id: analyse
+    name: Analyse scans
+    description: Background, peak search, pseudo-Voigt fit per peak, d-spacing, Scherrer size, Williamson-Hall and a figure.
+    over:
+      input_id: scans
+      as: item
+    slot_names: item
+    max_concurrency: 4
+    inputs:
+      - {id: scans, name: XRD scans, kind: folder, path: examples/scans/}
+      - *wavelength
+      - *instrument_fwhm
+      - *scherrer_k
+      - *min_height_pct
+      - *max_peaks
+      - *style
+    outputs:
+      - {id: per_scan, name: Per-scan results, kind: folder, path: per_scan/}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:20:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/xrd.py
+      args: >-
+        analyse --scan ${item} --out ${per_scan} --wavelength ${wavelength}
+        --instrument-fwhm ${instrument_fwhm} --k ${scherrer_k}
+        --min-height-pct ${min_height_pct} --max-peaks ${max_peaks} --style ${style}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per scan and a stacked overlay of every pattern.
+    inputs:
+      - {id: per_scan, name: Per-scan results, kind: folder, path: per_scan/}
+      - *style
+    outputs:
+      - {id: table, name: Summary table, kind: file, path: results/xrd_summary.csv}
+      - {id: overlay, name: Overlay figure, kind: file, path: results/overlay.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/xrd.py
+      args: summary --results ${per_scan} --out-csv ${table} --out-figure ${overlay} --style ${style}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-scans, source_output: scans, target: analyse, target_input: scans}
+  - {source: artifact-wavelength, source_output: wavelength, target: analyse, target_input: wavelength}
+  - {source: artifact-instrument_fwhm, source_output: instrument_fwhm, target: analyse, target_input: instrument_fwhm}
+  - {source: artifact-scherrer_k, source_output: scherrer_k, target: analyse, target_input: scherrer_k}
+  - {source: artifact-min_height_pct, source_output: min_height_pct, target: analyse, target_input: min_height_pct}
+  - {source: artifact-max_peaks, source_output: max_peaks, target: analyse, target_input: max_peaks}
+  - {source: artifact-style, source_output: style, target: analyse, target_input: style}
+  - {source: analyse, source_output: per_scan, target: summary, target_input: per_scan}
+  - {source: artifact-style, source_output: style, target: summary, target_input: style}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
