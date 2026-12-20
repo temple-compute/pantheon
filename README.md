@@ -149,6 +149,7 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-29 | [Tiny LLM From Scratch - TinyStories Pretrain & Sample](workflows/ai/w02-tiny-llm/README.md) | Pretrain a small from-scratch Transformer on TinyStories (not the 900GB Pile) and sample a generated story |
 | W-46 | [Bank Transaction Categoriser - Fine-tune & Compare Runs](workflows/ai/w03-transaction-categoriser/README.md) | Fine-tune a small pretrained encoder to classify card transactions into spending categories; one report per run (metrics, confusion matrix, time, hardware, hyperparameters) for side-by-side comparison |
 | W-73 | [Fine-tune an LLM on Your Own Data with QLoRA](workflows/ai/w04-llm-qlora-finetune/README.md) | QLoRA fine-tune of an open LLM (Qwen2.5-0.5B-Instruct) on your own JSONL on an L4 GPU, base vs fine-tuned on held-out examples, and a downloadable LoRA adapter |
+| W-75 | [DDP Scaling Test with Checkpoint and Resume](workflows/ai/w05-ddp-scaling/README.md) | Train a small Transformer with PyTorch DDP through torchrun at 1, 2 and 4 processes (gloo) and on one L4 GPU (NCCL), checkpoint and resume each run with torch.distributed.checkpoint, and get the tokens/s scaling table |
 
 ### Omics
 
