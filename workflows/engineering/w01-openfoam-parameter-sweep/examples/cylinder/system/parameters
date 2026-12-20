@@ -1,0 +1,42 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      parameters;
+}
+
+// Case parameters. The setup task writes one copy per case; every other
+// dictionary reads them with #include and $name.
+
+Re          20;         // Reynolds number, Ubar D / nu
+nu          1e-3;       // kinematic viscosity (m2/s)
+D           0.1;        // cylinder diameter (m)
+H           0.41;       // channel height (m)
+Ubar        0.2;        // mean inflow velocity, Re nu / D (m/s)
+Um          0.3;        // centreline inflow velocity, 1.5 Ubar (m/s)
+Aref        0.001;      // D times the 0.01 m thickness (m2)
+
+// Inlet profile 4 Um y (H - y) / H^2 with the numbers filled in
+inletProfile #{ vector(4*0.3*pos().y()*(0.41 - pos().y())/(0.41*0.41), 0, 0) #};
+
+// Mesh: cells per quarter of the cylinder, and the rest scaled with it
+nCyl        24;
+nRad        24;
+gIn         0.25;       // radial grading, last/first cell from the box to the cylinder
+nLeft       12;
+nBottom     12;
+nTop        13;
+nWake       96;
+gWake       4;
+
+// Time: endTime = convective units x D / Ubar
+endTime     40;
+deltaT      1e-4;
+maxCo       0.5;
+maxDeltaT   0.000914;   // time step cap, written by setup (scripts/cylinder.py)
+
+// Pressure probes on the stagnation line: the wall point and the first three
+// interior grid points on each side, at these distances from the wall (m)
+probeDistances (0 0.000956241501 0.00197189159 0.00305064115);
+probePoints ((0.15 0.2 0.005) (0.25 0.2 0.005) (0.149043758 0.2 0.005) (0.148028108 0.2 0.005) (0.146949359 0.2 0.005) (0.250956242 0.2 0.005) (0.251971892 0.2 0.005) (0.253050641 0.2 0.005));

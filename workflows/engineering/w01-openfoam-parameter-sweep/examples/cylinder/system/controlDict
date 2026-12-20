@@ -1,0 +1,67 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+#include "parameters"
+
+application     pimpleFoam;
+
+startFrom       startTime;
+startTime       0;
+stopAt          endTime;
+endTime         $endTime;
+deltaT          $deltaT;
+
+adjustTimeStep  yes;
+maxCo           $maxCo;
+maxDeltaT       $maxDeltaT;
+
+// Only the final time is written, and only one time directory is kept:
+// the report reads the function object files, not the fields.
+writeControl    adjustable;
+writeInterval   $endTime;
+purgeWrite      1;
+writeFormat     binary;
+writePrecision  8;
+writeCompression off;
+timeFormat      general;
+timePrecision   8;
+runTimeModifiable false;
+
+functions
+{
+    forceCoeffs
+    {
+        type            forceCoeffs;
+        libs            (forces);
+        writeControl    timeStep;
+        writeInterval   1;
+        patches         (cylinder);
+        rho             rhoInf;
+        rhoInf          1;
+        CofR            (0.2 0.2 0.005);
+        dragDir         (1 0 0);
+        liftDir         (0 1 0);
+        pitchAxis       (0 0 1);
+        magUInf         $Ubar;
+        lRef            $D;
+        Aref            $Aref;
+    }
+    pressureProbes
+    {
+        type            probes;
+        libs            (sampling);
+        writeControl    timeStep;
+        writeInterval   1;
+        fields          (p);
+        // cellPoint: values between grid points are interpolated, so the
+        // interior points are second order. Front wall, rear wall, then
+        // three interior points in front and three behind.
+        interpolationScheme cellPoint;
+        probeLocations  $probePoints;
+    }
+}

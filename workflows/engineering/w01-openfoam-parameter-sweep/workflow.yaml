@@ -1,0 +1,190 @@
+kind: horus_workflow
+name: OpenFOAM Parameter Sweep
+# The built-in cylinder in a channel (the 2D Schaefer-Turek benchmark) at
+# several Reynolds numbers; it sweeps Re only: setup writes one case per Re from the template ->
+# [map] blockMesh, checkMesh and pimpleFoam (ESI OpenFOAM v2606) per case ->
+# drag, lift, Strouhal number and pressure difference per Re, checked
+# against the published reference intervals at Re 20 and 100.
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
+# 16 GiB) runs two cases at once, one core each. To run on this machine
+# instead, set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+# Python for setup and report. environment_dir resolves against
+# <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_py: &py
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w89"
+  python: "3.12"
+  env:
+    MPLBACKEND: Agg
+  requirements:
+    - "numpy==2.3.5"
+    - "matplotlib==3.10.8"
+
+# The official ESI OpenFOAM v2606 image. Its entrypoint loads the OpenFOAM
+# environment before running the command; `user: host` keeps the outputs
+# owned by the node user.
+_openfoam: &openfoam
+  kind: docker
+  image: opencfd/openfoam-run:2606
+  user: host
+
+artifacts:
+  - id: case
+    name: Case template
+    description: The 2D Schaefer-Turek channel with a cylinder (examples/cylinder/). Setup writes the inflow, mesh counts, time step cap and probe points for this geometry only, so schemes, solver settings and grading can change but the geometry cannot; another case needs its own workflow.
+    kind: folder
+    path: examples/cylinder/
+
+  - &re_values
+    id: re_values
+    name: Reynolds numbers
+    description: Re = Ubar D / nu, separated by spaces or commas, from 1 to 200 (the case is 2D and laminar). Steady below about 45 in this channel, periodic vortex shedding above.
+    kind: string
+    path: params/re_values.txt
+    value: 20 40 60 80 100
+    max_length: 200
+
+  - &mesh_level
+    id: mesh_level
+    name: Mesh level
+    description: Cells per quarter of the cylinder; every other block scales with it (24 gives 8,196 cells). At 24 each case took 4 to 7 min; at low Re the time grows about as level^4, so 40 takes about an hour.
+    kind: number
+    path: params/mesh_level.json
+    value: 24
+    min: 8
+    max: 40
+    step: 1
+
+  - &convective_time
+    id: convective_time
+    name: Simulated time (convective units)
+    description: End time in units of D / Ubar. Shedding needs about 60 to settle; the statistics use the last third. Run time grows in proportion.
+    kind: number
+    path: params/convective_time.json
+    value: 120
+    min: 20
+    max: 300
+    step: 1
+
+  - &max_co
+    id: max_co
+    name: Maximum Courant number
+    kind: number
+    path: params/max_co.json
+    value: 0.5
+    min: 0.1
+    max: 1
+    step: 0.05
+
+  - &cores
+    id: cores
+    name: Cores per case
+    description: More than 1 decomposes each case with scotch and runs pimpleFoam -parallel; raise it only together with the instance size.
+    kind: number
+    path: params/cores.json
+    value: 1
+    min: 1
+    max: 64
+    step: 1
+
+  - id: run_script
+    name: Case runner
+    description: Shell script that meshes, checks and solves one case and keeps only the files the report reads.
+    kind: file
+    path: scripts/run_case.sh
+
+tasks:
+  - kind: horus_task
+    id: setup
+    name: Write cases
+    description: One case per Reynolds number from the template, with the inlet velocity, mesh counts and end time filled in.
+    inputs:
+      - {id: case, name: Case template, kind: folder, path: examples/cylinder/}
+      - {id: run_script, name: Case runner, kind: file, path: scripts/run_case.sh}
+      - *re_values
+      - *mesh_level
+      - *convective_time
+      - *max_co
+      - *cores
+    outputs:
+      - {id: cases, name: Cases, kind: folder, path: cases/}
+      - {id: sweep_setup, name: Sweep setup, kind: file, path: results/setup.json}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:10:00"}
+    executor: *py
+    runtime:
+      kind: python_script
+      script: scripts/cylinder.py
+      args: >-
+        setup --mode sweep --case ${case} --run-script ${run_script}
+        --values ${re_values} --level ${mesh_level}
+        --convective-time ${convective_time} --max-co ${max_co} --np ${cores}
+        --out-cases ${cases} --out-setup ${sweep_setup}
+    target: {ref: node}
+
+  # One clone per case folder; ${runs} is the clone's slot dir. A case that
+  # fails keeps its logs and is listed in the report.
+  - kind: horus_map
+    id: solve
+    name: Mesh and solve
+    description: blockMesh, checkMesh and pimpleFoam per case; keeps the force coefficients, pressure probes and short logs.
+    over:
+      input_id: cases_in
+      as: item
+    slot_names: item
+    on_item_failure: drop
+    max_concurrency: 2
+    inputs:
+      - {id: cases_in, name: Cases, kind: folder, path: cases/}
+    outputs:
+      - {id: runs, name: Case results, kind: folder, path: runs/}
+    # Defaults take 4 to 7 min per case; the 2 h limit leaves room for the
+    # input maxima one at a time. Raise it when combining them.
+    resources: {cpus: 1, memory_gb: 3, walltime: "02:00:00"}
+    executor: *openfoam
+    runtime:
+      kind: command
+      command: bash ${item}/run_case.sh ${item} ${runs}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: report
+    name: Sweep report
+    inputs:
+      - {id: runs, name: Case results, kind: folder, path: runs/}
+      - {id: sweep_setup, name: Sweep setup, kind: file, path: results/setup.json}
+    outputs:
+      - {id: report, name: Report, kind: file, path: results/report.html}
+      - {id: summary, name: Summary, kind: file, path: results/summary.csv}
+      - {id: summary_json, name: Summary (JSON), kind: file, path: results/summary.json}
+      - {id: plot, name: Plot, kind: file, path: results/sweep.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *py
+    runtime:
+      kind: python_script
+      script: scripts/cylinder.py
+      args: >-
+        report --setup ${sweep_setup} --runs ${runs}
+        --out-csv ${summary} --out-json ${summary_json} --out-png ${plot} --out-html ${report}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-case, source_output: case, target: setup, target_input: case}
+  - {source: artifact-re_values, source_output: re_values, target: setup, target_input: re_values}
+  - {source: artifact-mesh_level, source_output: mesh_level, target: setup, target_input: mesh_level}
+  - {source: artifact-convective_time, source_output: convective_time, target: setup, target_input: convective_time}
+  - {source: artifact-max_co, source_output: max_co, target: setup, target_input: max_co}
+  - {source: artifact-cores, source_output: cores, target: setup, target_input: cores}
+  - {source: artifact-run_script, source_output: run_script, target: setup, target_input: run_script}
+  - {source: setup, source_output: cases, target: solve, target_input: cases_in}
+  - {source: solve, source_output: runs, target: report, target_input: runs}
+  - {source: setup, source_output: sweep_setup, target: report, target_input: sweep_setup}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

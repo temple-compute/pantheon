@@ -82,5 +82,7 @@
  "workflows/nf-core-ports/w11-taxprofiler": {"text": ["W-58 · NF-CORE", "nf-core/taxprofiler", "Metagenomic profiling", "Kraken2 · MetaPhlAn · Kaiju · taxpasta"], "logo": "nf-core", "photo": "photo-1707079918041-2f7ae196b5eb"},
  "workflows/nf-core-ports/w12-methylseq": {"text": ["W-59 · NF-CORE", "nf-core/methylseq", "Bisulfite methylation", "TrimGalore · Bismark · samtools · MultiQC"], "logo": "nf-core", "photo": "photo-1758092922270-05163495a197"},
  "workflows/nf-core-ports/w13-bacass": {"text": ["W-68 · NF-CORE", "nf-core/bacass", "Bacterial assembly", "fastp · Unicycler · QUAST · BUSCO · Prokka"], "logo": "nf-core", "photo": "photo-1760861715390-d85bd4eb617e"},
+ "workflows/engineering/w01-openfoam-parameter-sweep": {"text": ["W-89 · ENGINEERING", "OpenFOAM", "Parameter Sweep", "OpenFOAM v2606 · pimpleFoam"], "photo": "photo-1614730073452-26212f842765"},
+ "workflows/engineering/w02-openfoam-mesh-convergence": {"text": ["W-90 · ENGINEERING", "OpenFOAM Mesh", "Convergence", "OpenFOAM v2606 · GCI"], "photo": "photo-1696255400336-05e8eb84f01a"},
  "workflows/omics/w01-engin-strain-to-scale": {"text": ["W-42 · OMICS", "Engin", "Strain-to-Scale", "Host · route · next runs"], "photo": "photo-1623986854615-85baba27dfb6"}
 }
