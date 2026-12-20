@@ -29,6 +29,24 @@ ELEMENTS = (
 Z = {s: i + 1 for i, s in enumerate(ELEMENTS)}
 
 
+def comment_int(comment: str, key: str, pattern: str) -> int:
+    """`key=<int>` from the comment line; 0 when absent, an error when it does not parse."""
+    if not re.search(rf"\b{key}\s*=", comment, re.I):
+        return 0
+    m = re.search(rf"\b{key}\s*=\s*({pattern})(?![\w.])", comment, re.I)
+    if not m:
+        raise ValueError(f"cannot read {key} in the comment line {comment!r}; write {key}=<integer>")
+    return int(m.group(1))
+
+
+def sidecar_int(meta: dict, key: str, default: int, pattern: str) -> int:
+    """An integer from the JSON sidecar (a number or a string like "+1"); an error otherwise."""
+    v = meta.get(key, default)
+    if isinstance(v, bool) or not re.fullmatch(pattern, str(v).strip()):
+        raise ValueError(f"cannot read {key}={v!r} in the JSON sidecar; use an integer")
+    return int(v)
+
+
 def read_xyz(path: Path) -> tuple[int, int, list[tuple[str, float, float, float]], str]:
     """Atoms, charge and spin (2S) of one XYZ file; a <stem>.json sidecar overrides the comment."""
     lines = path.read_text().splitlines()
@@ -43,14 +61,13 @@ def read_xyz(path: Path) -> tuple[int, int, list[tuple[str, float, float, float]
         atoms.append((sym, float(x), float(y), float(z)))
     if len(atoms) != n:
         raise ValueError(f"header says {n} atoms, found {len(atoms)}")
-    m = re.search(r"charge\s*=\s*(-?\d+)", comment)
-    charge = int(m.group(1)) if m else 0
-    m = re.search(r"spin\s*=\s*(\d+)", comment)
-    spin = int(m.group(1)) if m else 0
+    charge = comment_int(comment, "charge", r"[+-]?\d+")
+    spin = comment_int(comment, "spin", r"\+?\d+")
     sidecar = path.with_suffix(".json")
     if sidecar.exists():
         meta = json.loads(sidecar.read_text())
-        charge, spin = int(meta.get("charge", charge)), int(meta.get("spin", spin))
+        charge = sidecar_int(meta, "charge", charge, r"[+-]?\d+")
+        spin = sidecar_int(meta, "spin", spin, r"\+?\d+")
     nelec = sum(Z[a[0]] for a in atoms) - charge
     if nelec <= 0 or spin > nelec or (nelec - spin) % 2:
         raise ValueError(
@@ -153,7 +170,8 @@ def dft(a: argparse.Namespace) -> None:
     scf_s = time.perf_counter() - t_scf
 
     homo, lumo = frontier(mf.mo_energy, mf.mo_occ)
-    dip = [float(v) for v in as_numpy(mf.dip_moment(unit="Debye", verbose=0))]
+    # An ion's dipole depends on the origin, so it is left out for charge != 0.
+    dip = None if charge else [float(v) for v in as_numpy(mf.dip_moment(unit="Debye", verbose=0))]
     result = {
         "molecule": name,
         "atoms": len(atoms),
@@ -167,7 +185,7 @@ def dft(a: argparse.Namespace) -> None:
         "homo_eV": homo * HARTREE_EV,
         "lumo_eV": lumo * HARTREE_EV,
         "gap_eV": (lumo - homo) * HARTREE_EV,
-        "dipole_D": sum(v * v for v in dip) ** 0.5,
+        "dipole_D": sum(v * v for v in dip) ** 0.5 if dip else "",
         "dipole_xyz_D": dip,
         "scf_cycles": cycles,
         "solver": solver,

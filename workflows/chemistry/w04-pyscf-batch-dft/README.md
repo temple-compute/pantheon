@@ -22,14 +22,14 @@ summary_gpu  one row per molecule                                               
 
 ## Inputs / Outputs
 
-- `molecules`: a folder of XYZ files in Angstrom, one molecule each. Charge and spin go in the comment line as `charge=0 spin=0`, where spin is 2S, the number of unpaired electrons (default 0 and 0), or in a `<name>.json` sidecar with the same keys. Files with unknown elements or a spin that does not match the electron count are rejected and listed in the report. The examples are water, ammonia, carbon monoxide, formaldehyde and triplet dioxygen at their experimental geometries, and an idealised ferrocene (CC0).
-- `per_molecule/<name>/result.json`: energy (Eh), HOMO, LUMO and gap (eV), dipole (Debye) and its components, ⟨S²⟩ for open shells, number of AOs, SCF cycles, solver, SCF and wall time, peak memory (and GPU pool size on the GPU); `pyscf.log` is the PySCF output.
+- `molecules`: a folder of XYZ files in Angstrom, one molecule each. Charge and spin go in the comment line as `charge=+1 spin=0`, where spin is 2S, the number of unpaired electrons (default 0 and 0), or in a `<name>.json` sidecar with the same keys. Files with unknown elements, a `charge=` or `spin=` value that is not an integer, or a spin that does not match the electron count are rejected and listed in the report. The examples are water, ammonia, carbon monoxide, formaldehyde and triplet dioxygen at their experimental geometries, and idealised models of the ammonium cation and ferrocene (CC0).
+- `per_molecule/<name>/result.json`: energy (Eh), HOMO, LUMO and gap (eV), dipole (Debye) and its components (blank for ions, whose dipole depends on the origin), ⟨S²⟩ for open shells, number of AOs, SCF cycles, solver, SCF and wall time, peak memory (and GPU pool size on the GPU); `pyscf.log` is the PySCF output.
 - `results/summary.csv` and `results/report.html` (`results_gpu/` on the GPU): one row per molecule, failed and rejected molecules with their reason.
 
 ## Results on the samples
 
-- With the defaults, the six molecules ran in 8 min 43 s on the CPU node, for 0.03 tokens. The B3LYP-D3(BJ)/def2-TZVPD dipoles match experiment: water 1.858 D (1.857 D), formaldehyde 2.402 D (2.332 D), carbon monoxide 0.090 D (0.112 D) ([NIST CCCBDB](https://cccbdb.nist.gov/)).
-- CPU against L4 at B3LYP-D3(BJ)/def2-TZVP: energies agree to 1e-9 Eh, with the same SCF cycles. Ferrocene's SCF took 14 s on the L4 against 148 s on 4 vCPU. The small molecules ran no faster on the GPU, and the first one pays about 15 s of CUDA start-up.
+- With the defaults, the six molecules ran in 8 min 43 s on the CPU node, for 0.03 tokens. B3LYP-D3(BJ)/def2-TZVPD dipoles against experiment ([NIST CCCBDB](https://cccbdb.nist.gov/)): water 1.858 D against 1.857 D measured; formaldehyde 2.402 D (2.332 D) and carbon monoxide 0.090 D (0.112 D).
+- CPU against L4 at B3LYP-D3(BJ)/def2-TZVP: energies agree within 2e-10 Eh, with the same SCF cycles. Ferrocene's SCF took 14 s on the L4 against 148 s on 4 vCPU. The small molecules ran no faster on the GPU, and the first one pays about 15 s of CUDA start-up.
 
 ## Parameters
 
@@ -41,7 +41,7 @@ summary_gpu  one row per molecule                                               
 | `basis` | `def2-tzvpd` | def2-SVP, -SVPD, -TZVP, -TZVPD, -TZVPP or -QZVP; def2 ECPs are added for elements from Rb on |
 | `grid_level` | 3 | PySCF integration grid level, 0 (coarse) to 9 (fine) |
 
-Each molecule requests 4 vCPU, 14 GB and a 10-minute walltime on CPU (5 minutes on GPU); ferrocene (508 basis functions with def2-TZVPD) takes 3.5 minutes on CPU. For larger molecules raise the map's `walltime` or pick the GPU.
+Each molecule requests 4 vCPU, 14 GB and a 10-minute walltime on CPU (5 minutes on GPU); ferrocene (508 basis functions with def2-TZVPD) takes 3.5 minutes on CPU. The walltime is not an input: for larger molecules or def2-QZVP, test one molecule first, then pick the GPU or raise the map's `walltime` in a copy of the flow.
 
 ## References
 

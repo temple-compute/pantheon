@@ -44,9 +44,10 @@ artifacts:
     name: Molecules
     description: >-
       Folder of XYZ files in Angstrom, one molecule each. Put the charge and
-      spin in the comment line as `charge=0 spin=0`, where spin is 2S, the
+      spin in the comment line as `charge=+1 spin=0`, where spin is 2S, the
       number of unpaired electrons (default 0 and 0), or in a `<name>.json`
-      sidecar with the same keys.
+      sidecar with the same keys. A value that is not an integer rejects the
+      file.
     kind: folder
     path: examples/molecules/
 
