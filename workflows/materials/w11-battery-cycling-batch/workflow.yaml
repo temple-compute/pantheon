@@ -1,0 +1,127 @@
+kind: horus_workflow
+name: Battery Cycling Batch
+# Praxis (praxis-sci 1.0.0, Bio-Logic .mpr through galvani) over a folder of cells:
+# [map] capacity per cycle, coulombic efficiency, fade, cycle life and dQ/dV per cell -> summary table and retention overlay.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it. To run on this machine instead, set `node`
+# to `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w78"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+  requirements:
+    - "praxis-sci[biologic]==1.0.0"
+    - "galvani==0.5.0"
+
+artifacts:
+  - id: cells
+    name: Cycling files
+    description: Folder of Bio-Logic .mpr galvanostatic cycling files (GCPL or MB), one cell per file.
+    kind: folder
+    path: examples/cells/
+
+  - &eol_pct
+    id: eol_pct
+    name: End of life (% of reference capacity)
+    kind: number
+    path: params/eol_pct.json
+    value: 80
+    min: 50
+    max: 99
+    step: 1
+
+  - &skip_formation
+    id: skip_formation
+    name: Skip first cycle as formation (1 = yes, 0 = no)
+    kind: number
+    path: params/skip_formation.json
+    value: 1
+    min: 0
+    max: 1
+    step: 1
+
+  - &style
+    id: style
+    name: Figure style
+    kind: choice
+    path: params/style.json
+    value: nature
+    options:
+      - {value: nature, label: Nature}
+      - {value: science, label: Science}
+      - {value: acs, label: ACS}
+      - {value: elsevier, label: Elsevier}
+      - {value: wiley, label: Wiley}
+      - {value: rsc, label: RSC}
+      - {value: springer, label: Springer}
+      - {value: ieee, label: IEEE}
+      - {value: mdpi, label: MDPI}
+
+tasks:
+  # One clone per cell; ${per_cell} is the clone's slot dir (per_cell/<name>/).
+  - kind: horus_map
+    id: analyse
+    name: Analyse cells
+    description: Half-cycle capacities, cycle pairing by first step, coulombic efficiency, retention, cycle life and dQ/dV.
+    over:
+      input_id: cells
+      as: item
+    slot_names: item
+    max_concurrency: 4
+    inputs:
+      - {id: cells, name: Cycling files, kind: folder, path: examples/cells/}
+      - *eol_pct
+      - *skip_formation
+      - *style
+    outputs:
+      - {id: per_cell, name: Per-cell results, kind: folder, path: per_cell/}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:20:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/cycling.py
+      args: >-
+        analyse --cell ${item} --out ${per_cell} --eol-pct ${eol_pct}
+        --skip-formation ${skip_formation} --style ${style}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per cell and capacity retention of every cell on one plot.
+    inputs:
+      - {id: per_cell, name: Per-cell results, kind: folder, path: per_cell/}
+      - *eol_pct
+      - *style
+    outputs:
+      - {id: table, name: Summary table, kind: file, path: results/cycling_summary.csv}
+      - {id: retention, name: Retention figure, kind: file, path: results/retention.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/cycling.py
+      args: summary --results ${per_cell} --out-csv ${table} --out-figure ${retention} --eol-pct ${eol_pct} --style ${style}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-cells, source_output: cells, target: analyse, target_input: cells}
+  - {source: artifact-eol_pct, source_output: eol_pct, target: analyse, target_input: eol_pct}
+  - {source: artifact-skip_formation, source_output: skip_formation, target: analyse, target_input: skip_formation}
+  - {source: artifact-style, source_output: style, target: analyse, target_input: style}
+  - {source: analyse, source_output: per_cell, target: summary, target_input: per_cell}
+  - {source: artifact-eol_pct, source_output: eol_pct, target: summary, target_input: eol_pct}
+  - {source: artifact-style, source_output: style, target: summary, target_input: style}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
