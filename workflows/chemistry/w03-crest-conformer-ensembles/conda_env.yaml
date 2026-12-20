@@ -1,0 +1,11 @@
+# xtb, CREST and tblite from conda-forge, CPU only. Versions pinned to a
+# working solve on 2026-12-20 (linux-64). The scripts need only the standard
+# library.
+name: xtb-crest
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.16
+  - xtb=6.8.0
+  - crest=3.0.2
+  - tblite=0.8.0

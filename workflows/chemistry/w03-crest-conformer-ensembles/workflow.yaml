@@ -1,0 +1,177 @@
+kind: horus_workflow
+name: CREST Conformer Ensembles
+# Conformer ensembles for a folder of molecules: stage -> [map] CREST iMTD-GC
+# at GFN-FF, GFN2-xTB (+ALPB) re-optimisation, CREGEN, Boltzmann weights ->
+# summary table.
+
+# One micromamba env (xtb 6.8.0, CREST 3.0.2) shared by every task and map
+# clone. environment_dir resolves against <target dir>/<task id>/<execution id>/,
+# so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB).
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_conda: &conda
+  kind: conda_python_environment
+  conda: micromamba
+  environment_file: conda_env.yaml
+  environment_dir: "../../.horus_conda_env_w74"
+  env:
+    OMP_STACKSIZE: 1G # xtb and CREST need a large per-thread stack
+    OMP_MAX_ACTIVE_LEVELS: "1"
+    OPENBLAS_NUM_THREADS: "1"
+
+artifacts:
+  - id: molecules
+    name: Molecules
+    description: >-
+      Folder of XYZ files, one molecule each. Put the charge and unpaired
+      electrons in the comment line as `chrg=1 uhf=0` (default 0 and 0).
+    kind: folder
+    path: examples/molecules/
+
+  - &solvent
+    id: solvent
+    name: Solvent (ALPB)
+    kind: choice
+    path: params/solvent.json
+    value: toluene
+    options:
+      - {value: none, label: Gas phase}
+      - {value: toluene, label: Toluene}
+      - {value: benzene, label: Benzene}
+      - {value: thf, label: THF}
+      - {value: ch2cl2, label: Dichloromethane}
+      - {value: chcl3, label: Chloroform}
+      - {value: acetonitrile, label: Acetonitrile}
+      - {value: acetone, label: Acetone}
+      - {value: dmso, label: DMSO}
+      - {value: dmf, label: DMF}
+      - {value: methanol, label: Methanol}
+      - {value: ethanol, label: Ethanol}
+      - {value: water, label: Water}
+      - {value: hexane, label: Hexane}
+
+  - &mode
+    id: mode
+    name: Search depth
+    kind: choice
+    path: params/mode.json
+    value: full
+    options:
+      - {value: full, label: Full iMTD-GC}
+      - {value: quick, label: Quick (--quick)}
+      - {value: squick, label: Very quick (--squick)}
+      - {value: mquick, label: Crudest (--mquick)}
+
+  - &ewin
+    id: ewin
+    name: Energy window (kcal/mol)
+    kind: number
+    path: params/ewin.json
+    value: 6
+    min: 1
+    max: 30
+    step: 0.5
+
+  - &max_rerank
+    id: max_rerank
+    name: Conformers re-optimised with GFN2-xTB
+    kind: number
+    path: params/max_rerank.json
+    value: 20
+    min: 1
+    max: 200
+    step: 1
+
+  - &temperature
+    id: temperature
+    name: Temperature for Boltzmann weights (K)
+    kind: number
+    path: params/temperature.json
+    value: 298.15
+    min: 50
+    max: 1000
+    step: 0.05
+
+tasks:
+  - kind: horus_task
+    id: stage
+    name: Check molecules
+    description: Checks every XYZ (one structure, known elements, charge and uhf consistent with the electron count) and stages one file per molecule for the map.
+    inputs:
+      - {id: molecules, name: Molecules, kind: folder, path: examples/molecules/}
+    outputs:
+      - {id: staged, name: Staged molecules, kind: folder, path: staged/}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:10:00"}
+    executor: *conda
+    runtime:
+      kind: python_script
+      script: scripts/conformers.py
+      args: stage --molecules ${molecules} --out ${staged}
+    target: {ref: node}
+
+  # One clone per molecule; ${ensembles} is the clone's slot dir (ensembles/<name>/).
+  - kind: horus_map
+    id: search
+    name: CREST search and GFN2-xTB reranking
+    description: CREST 3.0.2 iMTD-GC at GFN-FF, GFN2-xTB re-optimisation of the lowest conformers in the chosen ALPB solvent, CREGEN de-duplication and Boltzmann weights.
+    over:
+      input_id: staged
+      as: item
+    slot_names: item
+    max_concurrency: 1
+    inputs:
+      - {id: staged, name: Staged molecules, kind: folder, path: staged/}
+      - *solvent
+      - *mode
+      - *ewin
+      - *max_rerank
+      - *temperature
+    outputs:
+      - {id: ensembles, name: Conformer ensembles, kind: folder, path: ensembles/}
+    resources: {cpus: 4, memory_gb: 8, walltime: "01:00:00"}
+    executor: *conda
+    runtime:
+      kind: python_script
+      script: scripts/conformers.py
+      args: >-
+        search --molecule ${item} --solvent ${solvent} --mode ${mode} --ewin ${ewin}
+        --max-rerank ${max_rerank} --temperature ${temperature} --threads 4 --out ${ensembles}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: summary
+    name: Summary table
+    description: One row per molecule (conformer counts, weight of the lowest conformer, how many conformers reach 90% population) and an HTML report with every molecule's ranked conformers.
+    inputs:
+      - {id: ensembles, name: Conformer ensembles, kind: folder, path: ensembles/}
+      - *solvent
+    outputs:
+      - {id: table, name: Summary table, kind: file, path: results/summary.csv}
+      - {id: report, name: Report, kind: file, path: results/report.html}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:10:00"}
+    executor: *conda
+    runtime:
+      kind: python_script
+      script: scripts/conformers.py
+      args: summary --results ${ensembles} --solvent ${solvent} --out-csv ${table} --out-html ${report}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-molecules, source_output: molecules, target: stage, target_input: molecules}
+  - {source: stage, source_output: staged, target: search, target_input: staged}
+  - {source: artifact-solvent, source_output: solvent, target: search, target_input: solvent}
+  - {source: artifact-mode, source_output: mode, target: search, target_input: mode}
+  - {source: artifact-ewin, source_output: ewin, target: search, target_input: ewin}
+  - {source: artifact-max_rerank, source_output: max_rerank, target: search, target_input: max_rerank}
+  - {source: artifact-temperature, source_output: temperature, target: search, target_input: temperature}
+  - {source: search, source_output: ensembles, target: summary, target_input: ensembles}
+  - {source: artifact-solvent, source_output: solvent, target: summary, target_input: solvent}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
