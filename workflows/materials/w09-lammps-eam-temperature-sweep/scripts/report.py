@@ -102,8 +102,9 @@ def main():
     first_liquid = min((r["T_target"] for r in heat if r["phase"] == "liquid"), default=None)
     last_solid_cool = max((r["T_target"] for r in cool if r["phase"] == "solid"), default=None)
 
-    # Solid-branch fits below any melting: thermal expansion and heat capacity.
-    solid = [r for r in heat if r["phase"] == "solid"]
+    # Solid-branch fits only where the crystal is stable: at or below the low end
+    # of the coexistence bracket (higher heating points are superheated).
+    solid = [r for r in heat if r["phase"] == "solid" and (tm_low is None or r["T_target"] <= tm_low)]
     fits = {}
     if len(solid) >= 2:
         ts = [r["T_mean"] for r in solid]
@@ -114,15 +115,18 @@ def main():
         fits["alpha_L_per_K"] = dv / v_mid / 3
         fits["cp_kB_per_atom"] = de / KB
         fits["T_range"] = [min(ts), max(ts)]
+    # Volume change on melting at the low end of the bracket: the heating-branch
+    # crystal against the cooling-branch (undercooled) liquid at the same temperature.
     liquid = [r for r in cool if r["phase"] == "liquid"]
     melt_jump = None
-    if first_liquid is not None and solid:
-        s_below = max((r for r in solid if r["T_target"] < first_liquid), key=lambda r: r["T_target"], default=None)
-        l_at = next(r for r in heat if r["T_target"] == first_liquid)
-        if s_below:
+    if tm_low is not None:
+        s_at = next((r for r in heat if r["T_target"] == tm_low and r["phase"] == "solid"), None)
+        l_at = next((r for r in cool if r["T_target"] == tm_low and r["phase"] == "liquid"), None)
+        if s_at and l_at:
             melt_jump = {
-                "dV_percent": 100 * (l_at["vol_A3_atom"] - s_below["vol_A3_atom"]) / s_below["vol_A3_atom"],
-                "between_K": [s_below["T_target"], first_liquid],
+                "dV_percent": 100 * (l_at["vol_A3_atom"] - s_at["vol_A3_atom"]) / s_at["vol_A3_atom"],
+                "at_K": tm_low,
+                "measures": "liquid (cooling branch) vs crystal (heating branch) volume per atom at the low end of the coexistence bracket",
             }
     result = {
         "element": setup["element"],
@@ -185,8 +189,8 @@ def main():
                    f"expansion {fits['alpha_L_per_K']*1e6:.1f}×10⁻⁶ K⁻¹, heat capacity "
                    f"{fits['cp_kB_per_atom']:.2f} k<sub>B</sub>/atom (classical, from dE/dT).</p>")
     if melt_jump:
-        fit_txt += (f"<p>Volume jump on melting (heating branch, {melt_jump['between_K'][0]:g} to "
-                    f"{melt_jump['between_K'][1]:g} K): {melt_jump['dV_percent']:.1f} %.</p>")
+        fit_txt += (f"<p>Volume change on melting at {melt_jump['at_K']:g} K (cooling-branch liquid against "
+                    f"heating-branch crystal): {melt_jump['dV_percent']:.1f} %.</p>")
     table = "".join(
         f"<tr><td>{r['branch']}</td><td>{r['T_target']:g}</td><td>{r['phase']}</td>"
         f"<td>{r['density_g_cm3']:.4f}</td><td>{r['vol_A3_atom']:.3f}</td><td>{r['pe_eV_atom']:.4f}</td>"

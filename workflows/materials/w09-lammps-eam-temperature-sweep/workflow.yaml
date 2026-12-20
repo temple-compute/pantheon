@@ -176,7 +176,7 @@ tasks:
     outputs:
       - {id: report, name: Sweep report, kind: file, path: results/report.html}
       - {id: summary, name: Summary, kind: file, path: results/summary.csv}
-      - {id: sweep, name: Melting point, window and fits, kind: file, path: results/sweep.json}
+      - {id: sweep, name: "Melting point, window and fits", kind: file, path: results/sweep.json}
     executor:
       kind: shell
     runtime:

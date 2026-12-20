@@ -8,7 +8,7 @@ Melting point, thermal expansion, heat capacity and diffusion of a metal from an
 
 ## Overview
 
-Give the URL of an `eam/alloy` (setfl) potential, such as one from the NIST Interatomic Potentials Repository, and an element. LAMMPS (stable 22 Jul 2025, update 6, from conda-forge) runs three NPT simulations at every temperature, in parallel: heating from the perfect crystal, cooling from a melt, and a half-crystal, half-liquid coexistence box. The heating and cooling branches bracket the hysteresis window; the coexistence box shows on which side of the melting point each temperature lies, so the melting point lands between two neighbouring temperatures. The workflow has 3 tasks.
+Give the URL of an `eam/alloy` (setfl) potential, such as one from the NIST Interatomic Potentials Repository, and an element. LAMMPS (stable 22 Jul 2025, update 6, from conda-forge) runs three NPT simulations at every temperature, in parallel: heating from the perfect crystal, cooling from a melt, and a half-crystal, half-liquid coexistence box. The heating and cooling transitions bound the melting point (the hysteresis window); the coexistence box shows on which side of the melting point each temperature lies, so the melting point lands between two neighbouring temperatures. The workflow has 3 tasks.
 
 ## Pipeline
 
@@ -21,7 +21,7 @@ report  fits, melting window, coexistence bracket and plots                     
 ## Inputs / Outputs
 
 - `potential_url`: an `eam/alloy` file for an fcc or bcc element. The default is the Mishin et al. (2001) Cu potential.
-- `results/sweep.json`: the coexistence melting point bracket, the heating and cooling window, the volume jump on melting, the coexistence verdict per temperature, and linear fits of the solid branch (volumetric and linear thermal expansion, heat capacity).
+- `results/sweep.json`: the coexistence melting point bracket, the heating and cooling window, the coexistence verdict per temperature, linear fits of the stable crystal up to the low end of the bracket (volumetric and linear thermal expansion, heat capacity), and the volume change on melting at that temperature (undercooled liquid against crystal).
 - `results/summary.csv`: per temperature and branch: phase, density, volume and energy per atom, diffusion coefficient, pressure and the height of the g(r) peak.
 - `results/report.html`: density, energy, volume and diffusion against temperature for both branches, g(r) curves and the coexistence table.
 - `runs/<T>/`: the LAMMPS input, log, time series, g(r) and final data file of each simulation.
