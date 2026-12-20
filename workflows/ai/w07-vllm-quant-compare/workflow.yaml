@@ -1,0 +1,193 @@
+kind: horus_workflow
+name: vLLM Quantization Compare
+# BF16 vs FP8 vs 4-bit variants of one model on the same prompts with vLLM
+# 0.35: check inputs -> [map] one variant per clone on one L4 GPU (load time,
+# weights, KV cache, tokens/s, cost) -> table, plot and agreement with the
+# reference variant's replies.
+
+# --- reusable blocks -------------------------------------------------------
+# environment_dir is resolved against <target dir>/<task id>/<execution id>/,
+# so ../../ puts the env at the target's root, where every map clone shares it.
+# vLLM 0.35.0 pins torch 2.14.0 and its PyPI wheels target CUDA 13, which
+# needs an NVIDIA driver R580 or newer.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w92"
+  python: "3.12"
+  requirements:
+    - "vllm==0.35.0"
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:05:00"
+
+_stdlib: &stdlib
+  kind: shell
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4
+# with 24 GB, compute capability 8.9). The map's clones share that node and
+# its one GPU, so they run one after another. To run on this machine instead,
+# set `node` to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
+_target: &target
+  ref: node
+
+artifacts:
+  - id: prompts
+    name: Prompts (JSONL)
+    description: >-
+      One JSON object per line: {"id": "...", "prompt": "..."}, plus "answer"
+      for a question with one numeric answer. The sample is 64 arithmetic word
+      problems with answers and 32 short free-text requests.
+    kind: file
+    path: examples/prompts.jsonl
+
+  - id: variants
+    name: Variants (JSON)
+    description: >-
+      The model variants to compare, one map clone each: name, Hugging Face
+      model id, revision, and optionally quantization (for example
+      fp8_per_tensor) and kv_cache_dtype. "reference" names the variant the
+      others are compared with.
+    kind: file
+    path: examples/variants.json
+
+  - id: max_tokens
+    name: Max reply tokens
+    kind: number
+    path: params/max_tokens.json
+    value: 512
+    min: 16
+    max: 32768
+    step: 1
+
+  - id: max_model_len
+    name: Context length
+    description: Prompt plus reply, in tokens. vLLM sizes its KV cache for it.
+    kind: number
+    path: params/max_model_len.json
+    value: 4096
+    min: 256
+    max: 131072
+    step: 256
+
+  - id: seed
+    name: Seed
+    kind: number
+    path: params/seed.json
+    value: 0
+    min: 0
+    max: 1000000
+    step: 1
+
+  - id: price_per_hour
+    name: Node price per hour
+    description: Cost of the node per hour, used for the cost per variant and per million output tokens. 1.11 is a g6.xlarge in Horus tokens.
+    kind: number
+    path: params/price_per_hour.json
+    value: 1.11
+    min: 0
+    max: 1000
+    step: 0.01
+
+tasks:
+  - kind: horus_task
+    id: plan
+    name: Check inputs
+    description: Checks the prompts and the variants file and writes one file per variant.
+    inputs:
+      - {id: prompts, name: Prompts (JSONL), kind: file, path: examples/prompts.jsonl}
+      - {id: variants, name: Variants (JSON), kind: file, path: examples/variants.json}
+    outputs:
+      - {id: plan, name: Variants to run, kind: folder, path: plan/}
+    resources: *small
+    executor: *stdlib
+    runtime:
+      kind: python_script
+      script: scripts/quant_compare.py
+      python: python3 # stdlib only; GPU nodes have no bare `python`
+      args: plan --variants ${variants} --prompts ${prompts} --out ${plan}
+    target: *target
+
+  # One clone per variant; ${measured} is the clone's slot dir (measured/<slot>/).
+  # A variant that fails (a checkpoint vLLM cannot load) is dropped and listed
+  # in the report; the others are still compared.
+  - kind: horus_map
+    id: measure
+    name: Measure each variant
+    description: Downloads and loads one variant, generates every prompt greedily and reads memory, KV cache and kernels from vLLM's log.
+    over:
+      input_id: plan
+      as: variant
+    max_concurrency: 1 # one L4 on the node
+    on_item_failure: drop
+    inputs:
+      - {id: plan, name: Variants to run, kind: folder, path: plan/}
+      - {id: prompts, name: Prompts (JSONL), kind: file, path: examples/prompts.jsonl}
+      - {id: max_tokens, name: Max reply tokens, kind: number, path: params/max_tokens.json}
+      - {id: max_model_len, name: Context length, kind: number, path: params/max_model_len.json}
+      - {id: seed, name: Seed, kind: number, path: params/seed.json}
+      - {id: price_per_hour, name: Node price per hour, kind: number, path: params/price_per_hour.json}
+    outputs:
+      - {id: measured, name: Results per variant, kind: folder, path: measured/}
+    resources:
+      cpus: 4
+      gpus: 1
+      memory_gb: 14
+      walltime: "00:30:00"
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/quant_compare.py
+      args: >-
+        measure --variant ${variant} --prompts ${prompts}
+        --max_tokens ${max_tokens} --max_model_len ${max_model_len}
+        --seed ${seed} --price_per_hour ${price_per_hour} --out ${measured}
+    target: *target
+
+  - kind: horus_task
+    id: compare
+    name: Compare variants
+    description: Writes the table, the plot and the agreement of every variant with the reference's replies.
+    inputs:
+      - {id: plan, name: Variants to run, kind: folder, path: plan/}
+      - {id: measured, name: Results per variant, kind: folder, path: measured/}
+      - {id: prompts, name: Prompts (JSONL), kind: file, path: examples/prompts.jsonl}
+    outputs:
+      - {id: comparison_csv, name: Comparison (CSV), kind: file, path: results/comparison.csv}
+      - {id: comparison_json, name: Comparison (JSON), kind: file, path: results/comparison.json}
+      - {id: report_html, name: Report, kind: file, path: results/report.html}
+      - {id: answers, name: Replies per variant, kind: file, path: results/answers.jsonl}
+    resources: *small
+    executor: *stdlib
+    runtime:
+      kind: python_script
+      script: scripts/quant_compare.py
+      python: python3 # stdlib only
+      args: >-
+        compare --variants ${plan} --results ${measured} --prompts ${prompts}
+        --table_json ${comparison_json} --table_csv ${comparison_csv}
+        --report ${report_html} --answers ${answers}
+    target: *target
+
+edges:
+  - {source: artifact-prompts, source_output: prompts, target: plan, target_input: prompts}
+  - {source: artifact-variants, source_output: variants, target: plan, target_input: variants}
+  - {source: plan, source_output: plan, target: measure, target_input: plan}
+  - {source: artifact-prompts, source_output: prompts, target: measure, target_input: prompts}
+  - {source: artifact-max_tokens, source_output: max_tokens, target: measure, target_input: max_tokens}
+  - {source: artifact-max_model_len, source_output: max_model_len, target: measure, target_input: max_model_len}
+  - {source: artifact-seed, source_output: seed, target: measure, target_input: seed}
+  - {source: artifact-price_per_hour, source_output: price_per_hour, target: measure, target_input: price_per_hour}
+  - {source: plan, source_output: plan, target: compare, target_input: plan}
+  - {source: measure, source_output: measured, target: compare, target_input: measured}
+  - {source: artifact-prompts, source_output: prompts, target: compare, target_input: prompts}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

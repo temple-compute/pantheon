@@ -159,6 +159,7 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-73 | [Fine-tune an LLM on Your Own Data with QLoRA](workflows/ai/w04-llm-qlora-finetune/README.md) | QLoRA fine-tune of an open LLM (Qwen2.5-0.5B-Instruct) on your own JSONL on an L4 GPU, base vs fine-tuned on held-out examples, and a downloadable LoRA adapter |
 | W-75 | [DDP Scaling Test with Checkpoint and Resume](workflows/ai/w05-ddp-scaling/README.md) | Train a small Transformer with PyTorch DDP through torchrun at 1, 2 and 4 processes (gloo) and on one L4 GPU (NCCL), checkpoint and resume each run with torch.distributed.checkpoint, and get the tokens/s scaling table |
 | W-82 | [vLLM Batch Generation](workflows/ai/w06-vllm-batch-generation/README.md) | Run a JSONL of prompts through an open LLM with vLLM 0.35 on an L4 GPU, sharded over a map, with replies held to a JSON schema, outputs in input order and tokens per second per shard |
+| W-92 | [vLLM Quantization Compare](workflows/ai/w07-vllm-quant-compare/README.md) | BF16, FP8 and 4-bit variants of one model through vLLM 0.35 on an L4 GPU with the same prompts: load time, weights, KV cache, tokens per second, cost and agreement with the BF16 replies |
 
 ### Omics
 

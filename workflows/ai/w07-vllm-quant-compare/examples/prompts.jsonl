@@ -1,0 +1,96 @@
+{"id": "math-001", "prompt": "A warehouse holds 731 boxes. It ships 182 boxes on Monday and receives 164 boxes on Tuesday. How many boxes does it hold now? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "713"}
+{"id": "math-002", "prompt": "A cinema has 29 rows with 31 seats in each row. How many seats does it have? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "899"}
+{"id": "math-003", "prompt": "A baker makes 14 trays of 16 rolls each and sells 26 rolls. How many rolls are left? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "198"}
+{"id": "math-004", "prompt": "264 litres of juice are poured equally into 11 jugs. How many litres go into each jug? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "24"}
+{"id": "math-005", "prompt": "A cyclist rides at 22 km per hour for 3 hours, then at 11 km per hour for 2 hours. How many kilometres does she ride in total? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "88"}
+{"id": "math-006", "prompt": "A ticket costs 18 euros. A group buys 4 tickets and gets 6 euros off the total. How many euros do they pay? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "66"}
+{"id": "math-007", "prompt": "What is the remainder when 226 is divided by 12? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "10"}
+{"id": "math-008", "prompt": "A jacket costs 300 euros and is reduced by 20 percent. What is the new price in euros? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "240"}
+{"id": "math-009", "prompt": "A farmer has 58 hens. Each hen lays 5 eggs a week. The farmer sells eggs in boxes of 12. How many full boxes does one week of eggs fill? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "24"}
+{"id": "math-010", "prompt": "A train leaves at 12:35 on a 24-hour clock and the trip takes 82 minutes. How many minutes after midnight does it arrive? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "837"}
+{"id": "math-011", "prompt": "The sum of two numbers is 83 and their difference is 67. What is the larger number? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "75"}
+{"id": "math-012", "prompt": "A rectangular garden is 26 metres wide and 21 metres long. How many metres of fence go all the way around it? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "94"}
+{"id": "math-013", "prompt": "What is 72 times 16, minus 231? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "921"}
+{"id": "math-014", "prompt": "What is the sum of the whole numbers from 1 to 66? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "2211"}
+{"id": "math-015", "prompt": "A warehouse holds 721 boxes. It ships 59 boxes on Monday and receives 89 boxes on Tuesday. How many boxes does it hold now? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "751"}
+{"id": "math-016", "prompt": "A cinema has 17 rows with 19 seats in each row. How many seats does it have? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "323"}
+{"id": "math-017", "prompt": "A baker makes 8 trays of 21 rolls each and sells 31 rolls. How many rolls are left? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "137"}
+{"id": "math-018", "prompt": "156 litres of juice are poured equally into 12 jugs. How many litres go into each jug? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "13"}
+{"id": "math-019", "prompt": "A cyclist rides at 17 km per hour for 5 hours, then at 10 km per hour for 2 hours. How many kilometres does she ride in total? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "105"}
+{"id": "math-020", "prompt": "A ticket costs 20 euros. A group buys 14 tickets and gets 14 euros off the total. How many euros do they pay? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "266"}
+{"id": "math-021", "prompt": "What is the remainder when 496 is divided by 16? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "0"}
+{"id": "math-022", "prompt": "A jacket costs 240 euros and is reduced by 10 percent. What is the new price in euros? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "216"}
+{"id": "math-023", "prompt": "A farmer has 56 hens. Each hen lays 4 eggs a week. The farmer sells eggs in boxes of 10. How many full boxes does one week of eggs fill? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "22"}
+{"id": "math-024", "prompt": "A train leaves at 12:15 on a 24-hour clock and the trip takes 118 minutes. How many minutes after midnight does it arrive? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "853"}
+{"id": "math-025", "prompt": "The sum of two numbers is 77 and their difference is 23. What is the larger number? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "50"}
+{"id": "math-026", "prompt": "A rectangular garden is 7 metres wide and 17 metres long. How many metres of fence go all the way around it? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "48"}
+{"id": "math-027", "prompt": "What is 76 times 43, minus 88? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "3180"}
+{"id": "math-028", "prompt": "What is the sum of the whole numbers from 1 to 57? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "1653"}
+{"id": "math-029", "prompt": "A warehouse holds 627 boxes. It ships 276 boxes on Monday and receives 55 boxes on Tuesday. How many boxes does it hold now? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "406"}
+{"id": "math-030", "prompt": "A cinema has 36 rows with 25 seats in each row. How many seats does it have? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "900"}
+{"id": "math-031", "prompt": "A baker makes 8 trays of 20 rolls each and sells 55 rolls. How many rolls are left? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "105"}
+{"id": "math-032", "prompt": "126 litres of juice are poured equally into 6 jugs. How many litres go into each jug? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "21"}
+{"id": "math-033", "prompt": "A cyclist rides at 17 km per hour for 4 hours, then at 10 km per hour for 2 hours. How many kilometres does she ride in total? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "88"}
+{"id": "math-034", "prompt": "A ticket costs 9 euros. A group buys 5 tickets and gets 9 euros off the total. How many euros do they pay? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "36"}
+{"id": "math-035", "prompt": "What is the remainder when 893 is divided by 18? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "11"}
+{"id": "math-036", "prompt": "A jacket costs 120 euros and is reduced by 10 percent. What is the new price in euros? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "108"}
+{"id": "math-037", "prompt": "A farmer has 25 hens. Each hen lays 5 eggs a week. The farmer sells eggs in boxes of 12. How many full boxes does one week of eggs fill? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "10"}
+{"id": "math-038", "prompt": "A train leaves at 11:50 on a 24-hour clock and the trip takes 178 minutes. How many minutes after midnight does it arrive? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "888"}
+{"id": "math-039", "prompt": "The sum of two numbers is 87 and their difference is 71. What is the larger number? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "79"}
+{"id": "math-040", "prompt": "A rectangular garden is 5 metres wide and 45 metres long. How many metres of fence go all the way around it? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "100"}
+{"id": "math-041", "prompt": "What is 26 times 38, minus 217? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "771"}
+{"id": "math-042", "prompt": "What is the sum of the whole numbers from 1 to 120? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "7260"}
+{"id": "math-043", "prompt": "A warehouse holds 861 boxes. It ships 99 boxes on Monday and receives 190 boxes on Tuesday. How many boxes does it hold now? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "952"}
+{"id": "math-044", "prompt": "A cinema has 38 rows with 21 seats in each row. How many seats does it have? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "798"}
+{"id": "math-045", "prompt": "A baker makes 10 trays of 19 rolls each and sells 46 rolls. How many rolls are left? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "144"}
+{"id": "math-046", "prompt": "161 litres of juice are poured equally into 7 jugs. How many litres go into each jug? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "23"}
+{"id": "math-047", "prompt": "A cyclist rides at 17 km per hour for 3 hours, then at 20 km per hour for 2 hours. How many kilometres does she ride in total? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "91"}
+{"id": "math-048", "prompt": "A ticket costs 21 euros. A group buys 15 tickets and gets 17 euros off the total. How many euros do they pay? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "298"}
+{"id": "math-049", "prompt": "What is the remainder when 753 is divided by 12? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "9"}
+{"id": "math-050", "prompt": "A jacket costs 200 euros and is reduced by 50 percent. What is the new price in euros? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "100"}
+{"id": "math-051", "prompt": "A farmer has 24 hens. Each hen lays 6 eggs a week. The farmer sells eggs in boxes of 6. How many full boxes does one week of eggs fill? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "24"}
+{"id": "math-052", "prompt": "A train leaves at 11:45 on a 24-hour clock and the trip takes 88 minutes. How many minutes after midnight does it arrive? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "793"}
+{"id": "math-053", "prompt": "The sum of two numbers is 100 and their difference is 58. What is the larger number? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "79"}
+{"id": "math-054", "prompt": "A rectangular garden is 17 metres wide and 14 metres long. How many metres of fence go all the way around it? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "62"}
+{"id": "math-055", "prompt": "What is 24 times 31, minus 214? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "530"}
+{"id": "math-056", "prompt": "What is the sum of the whole numbers from 1 to 20? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "210"}
+{"id": "math-057", "prompt": "A warehouse holds 493 boxes. It ships 272 boxes on Monday and receives 69 boxes on Tuesday. How many boxes does it hold now? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "290"}
+{"id": "math-058", "prompt": "A cinema has 37 rows with 31 seats in each row. How many seats does it have? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "1147"}
+{"id": "math-059", "prompt": "A baker makes 7 trays of 17 rolls each and sells 49 rolls. How many rolls are left? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "70"}
+{"id": "math-060", "prompt": "100 litres of juice are poured equally into 4 jugs. How many litres go into each jug? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "25"}
+{"id": "math-061", "prompt": "A cyclist rides at 28 km per hour for 3 hours, then at 16 km per hour for 2 hours. How many kilometres does she ride in total? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "116"}
+{"id": "math-062", "prompt": "A ticket costs 18 euros. A group buys 15 tickets and gets 10 euros off the total. How many euros do they pay? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "260"}
+{"id": "math-063", "prompt": "What is the remainder when 592 is divided by 19? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "3"}
+{"id": "math-064", "prompt": "A jacket costs 80 euros and is reduced by 10 percent. What is the new price in euros? Work it out briefly, then end with a last line of the form 'Answer: <number>'.", "answer": "72"}
+{"id": "text-001", "prompt": "In three sentences, explain why the sky looks blue during the day."}
+{"id": "text-002", "prompt": "Write a short, polite email asking a colleague to move a meeting from Tuesday to Thursday."}
+{"id": "text-003", "prompt": "Summarise in two sentences what a hash table is and why lookups are fast."}
+{"id": "text-004", "prompt": "Give three tips for keeping a sourdough starter healthy."}
+{"id": "text-005", "prompt": "In three sentences, explain how a bicycle stays upright while moving."}
+{"id": "text-006", "prompt": "Describe the water cycle in four short sentences."}
+{"id": "text-007", "prompt": "Write a two-sentence product description for a reusable steel water bottle."}
+{"id": "text-008", "prompt": "Explain the difference between weather and climate in three sentences."}
+{"id": "text-009", "prompt": "List four things to check before a long car trip, one line each."}
+{"id": "text-010", "prompt": "In three sentences, explain what a compiler does."}
+{"id": "text-011", "prompt": "Write a short thank-you note to a neighbour who watered your plants."}
+{"id": "text-012", "prompt": "Explain in three sentences why leaves change colour in autumn."}
+{"id": "text-013", "prompt": "Give three reasons why version control is useful for a small team."}
+{"id": "text-014", "prompt": "In two sentences, explain what inflation means for savings."}
+{"id": "text-015", "prompt": "Write a four-line poem about a rainy train station."}
+{"id": "text-016", "prompt": "Explain how a refrigerator keeps food cold, in three sentences."}
+{"id": "text-017", "prompt": "Summarise the rules of tic-tac-toe in three sentences."}
+{"id": "text-018", "prompt": "Give three tips for writing clear meeting notes."}
+{"id": "text-019", "prompt": "In three sentences, explain what a vaccine trains the immune system to do."}
+{"id": "text-020", "prompt": "Write a two-sentence welcome message for new members of a hiking club."}
+{"id": "text-021", "prompt": "Explain the difference between RAM and disk storage in three sentences."}
+{"id": "text-022", "prompt": "In three sentences, explain why the Moon shows phases."}
+{"id": "text-023", "prompt": "Give four steps to make a simple tomato sauce."}
+{"id": "text-024", "prompt": "Explain in three sentences what a unit test is."}
+{"id": "text-025", "prompt": "Write a short message telling customers that a shop opens an hour later on Monday."}
+{"id": "text-026", "prompt": "In three sentences, explain how solar panels make electricity."}
+{"id": "text-027", "prompt": "Give three ways to reduce food waste at home."}
+{"id": "text-028", "prompt": "Explain in two sentences what an API is."}
+{"id": "text-029", "prompt": "Describe a lighthouse at night in three sentences."}
+{"id": "text-030", "prompt": "In three sentences, explain why we have seasons."}
+{"id": "text-031", "prompt": "Give three tips for a first job interview."}
+{"id": "text-032", "prompt": "Explain in three sentences what a spreadsheet formula does."}

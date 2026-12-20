@@ -1,0 +1,31 @@
+{
+  "reference": "bf16",
+  "chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "variants": [
+    {
+      "name": "bf16",
+      "model": "Qwen/Qwen3-8B",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218"
+    },
+    {
+      "name": "fp8-online",
+      "model": "Qwen/Qwen3-8B",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "quantization": "fp8_per_tensor"
+    },
+    {
+      "name": "fp8-block",
+      "model": "Qwen/Qwen3-8B-FP8",
+      "revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+      "safetensors_load_strategy": "prefetch"
+    },
+    {
+      "name": "awq-int4",
+      "model": "Qwen/Qwen3-8B-AWQ",
+      "revision": "4da05a8edb55c6046cce958586c33b61da07bb79",
+      "safetensors_load_strategy": "prefetch"
+    }
+  ]
+}
