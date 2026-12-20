@@ -126,6 +126,7 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-45 | [UMA Nitro Molecular Dynamics](workflows/chemistry/w01-uma-nitro-md/README.md) | Relax any structure and run NVT MD with Meta's UMA potential in its fast single-GPU UMA Nitro mode; reports the mode that ran and ns/day |
 | W-72 | [OrbMol Peptide MD](workflows/chemistry/w02-orbmol-peptide-md/README.md) | Solvate a peptide (CLN025 chignolin by default) and run explicit-water NVT MD with Orbital's open OrbMol-v2 potential; tracks Cα RMSD to the input fold, radius of gyration and native contacts |
 | W-74 | [CREST Conformer Ensembles](workflows/chemistry/w03-crest-conformer-ensembles/README.md) | Boltzmann-weighted conformer ensembles for a folder of molecules: CREST 3 iMTD-GC at GFN-FF, GFN2-xTB re-optimisation in ALPB solvent, CREGEN and a summary table per molecule |
+| W-91 | [PySCF Batch DFT](workflows/chemistry/w04-pyscf-batch-dft/README.md) | DFT energies, HOMO-LUMO gaps and dipoles for a folder of molecules with PySCF 2.15, on a CPU node or an NVIDIA L4 GPU with GPU4PySCF |
 
 ### Materials
 
