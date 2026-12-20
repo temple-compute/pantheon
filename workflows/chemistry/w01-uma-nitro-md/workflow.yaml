@@ -14,9 +14,11 @@ _env: &env
   requirements:
     - "fairchem-core==2.24.0" # UMA Nitro is the default mode from 2.24.0
 
-# One L4-class GPU (Ampere or newer for Nitro). Each task sets a walltime a
-# little above what the example takes, so the launch estimate stays close to
-# the real cost.
+# One L4-class GPU (Ampere or newer for Nitro). Each task sets its own
+# walltime, sized for the example with room for a cold node (uv env build and
+# checkpoint download in relax): relax 2 min, md 12 min on an L4. Managed nodes
+# use it only for the launch estimate; Slurm enforces it, so raise it there for
+# bigger systems or more steps.
 _gpu: &gpu
   cpus: 4
   gpus: 1
@@ -154,7 +156,7 @@ tasks:
     # The UMA checkpoints are gated on Hugging Face (facebook/UMA): bind
     # hf_token to a credential holding a token from an approved account.
     secrets: {HF_TOKEN: "${secret:hf_token}"}
-    resources: {<<: *gpu, walltime: "00:05:00"}
+    resources: {<<: *gpu, walltime: "00:10:00"}
     executor: *env
     runtime:
       kind: python_script
@@ -186,7 +188,7 @@ tasks:
       - {id: thermo, name: Thermodynamics table, kind: file, path: results/thermo.csv}
       - {id: md_summary, name: Run summary, kind: file, path: results/md_summary.json}
     secrets: {HF_TOKEN: "${secret:hf_token}"}
-    resources: {<<: *gpu, walltime: "00:20:00"}
+    resources: {<<: *gpu, walltime: "00:30:00"}
     executor: *env
     runtime:
       kind: python_script
