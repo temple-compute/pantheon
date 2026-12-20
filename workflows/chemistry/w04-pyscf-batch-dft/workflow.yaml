@@ -1,0 +1,236 @@
+kind: horus_workflow
+name: PySCF Batch DFT
+# One density-fitted DFT single point per molecule with PySCF, on a CPU node or
+# on one GPU with GPU4PySCF: route -> [map] DFT -> summary table.
+# The `device` input picks the branch: the edges out of `route` are gated on
+# route.json, so only the chosen branch runs and only its node starts.
+
+# One uv env per branch, shared by every map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Both targets are managed nodes that Temple Compute OS provisions for the run
+# and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) and g6.xlarge (4 vCPU,
+# 16 GiB, one NVIDIA L4 24 GB). To run on this machine instead, set a target to
+# `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  cpu: {kind: terraform, instance_type: m7i.xlarge}
+  gpu: {kind: terraform, instance_type: g6.xlarge}
+
+_cpu_env: &cpu_env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w91"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "4"
+    PYSCF_TMPDIR: /tmp
+  requirements:
+    - "pyscf==2.15.1"
+    - "pyscf-dispersion==1.7.0"
+
+_gpu_env: &gpu_env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w91gpu"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "4"
+    PYSCF_TMPDIR: /tmp
+  requirements:
+    - "pyscf==2.15.1"
+    - "pyscf-dispersion==1.7.0"
+    - "gpu4pyscf-cuda13x==1.9.4"
+    - "cupy-cuda13x[ctk]==14.3.0"
+
+artifacts:
+  - id: molecules
+    name: Molecules
+    description: >-
+      Folder of XYZ files in Angstrom, one molecule each. Put the charge and
+      spin in the comment line as `charge=+1 spin=0`, where spin is 2S, the
+      number of unpaired electrons (default 0 and 0), or in a `<name>.json`
+      sidecar with the same keys. A value that is not an integer rejects the
+      file.
+    kind: folder
+    path: examples/molecules/
+
+  - &device
+    id: device
+    name: Device
+    kind: choice
+    path: params/device.json
+    value: cpu
+    options:
+      - {value: cpu, label: "CPU: PySCF on 4 vCPU"}
+      - {value: gpu, label: "GPU: GPU4PySCF on one NVIDIA L4"}
+
+  - &xc
+    id: xc
+    name: Functional
+    kind: choice
+    path: params/xc.json
+    value: b3lyp-d3bj
+    options:
+      - {value: b3lyp-d3bj, label: B3LYP-D3(BJ)}
+      - {value: pbe0-d3bj, label: PBE0-D3(BJ)}
+      - {value: pbe-d3bj, label: PBE-D3(BJ)}
+      - {value: r2scan-d4, label: r2SCAN-D4}
+      - {value: wb97x-v, label: ωB97X-V}
+      - {value: b3lyp, label: B3LYP (no dispersion)}
+
+  - &basis
+    id: basis
+    name: Basis set
+    kind: choice
+    path: params/basis.json
+    value: def2-tzvpd
+    options:
+      - {value: def2-svp, label: def2-SVP}
+      - {value: def2-svpd, label: def2-SVPD}
+      - {value: def2-tzvp, label: def2-TZVP}
+      - {value: def2-tzvpd, label: def2-TZVPD}
+      - {value: def2-tzvpp, label: def2-TZVPP}
+      - {value: def2-qzvp, label: def2-QZVP}
+
+  - &grid_level
+    id: grid_level
+    name: Grid level
+    description: PySCF grids.level, 0 (coarse) to 9 (fine); 3 is the PySCF default.
+    kind: number
+    path: params/grid_level.json
+    value: 3
+    min: 0
+    max: 9
+    step: 1
+
+tasks:
+  - kind: horus_task
+    id: route
+    name: Check molecules
+    description: Checks every XYZ (elements, atom count, charge and spin against the electron count), stages the valid ones and records the device and the rejected files.
+    inputs:
+      - {id: molecules, name: Molecules, kind: folder, path: examples/molecules/}
+      - *device
+    outputs:
+      - {id: staged, name: Staged molecules, kind: folder, path: staged/}
+      - {id: route, name: Route, kind: file, path: route/route.json}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:05:00"}
+    executor: *cpu_env
+    runtime:
+      kind: python_script
+      script: scripts/pyscf_batch.py
+      args: route --molecules ${molecules} --device ${device} --out ${staged} --route ${route}
+    target: {ref: cpu}
+
+  # One clone per molecule; ${per_molecule} is the clone's slot dir (per_molecule/<name>/).
+  - kind: horus_map
+    id: dft_cpu
+    name: DFT on CPU
+    description: PySCF 2.15.1 density-fitted RKS or UKS single point per molecule, second-order SCF when DIIS does not converge; energy, HOMO-LUMO gap, dipole, SCF cycles and wall time.
+    over:
+      input_id: staged
+      as: item
+    slot_names: item
+    on_item_failure: drop  # a molecule that fails becomes a failed row, not a failed run
+    max_concurrency: 1
+    inputs:
+      - {id: staged, name: Staged molecules, kind: folder, path: staged/}
+      - *xc
+      - *basis
+      - *grid_level
+    outputs:
+      - {id: per_molecule, name: Per-molecule results, kind: folder, path: per_molecule/}
+    resources: {cpus: 4, memory_gb: 14, walltime: "00:10:00"}
+    executor: *cpu_env
+    runtime:
+      kind: python_script
+      script: scripts/pyscf_batch.py
+      args: >-
+        dft --molecule ${item} --xc ${xc} --basis ${basis} --grid-level ${grid_level}
+        --device cpu --threads 4 --memory-mb 12000 --out ${per_molecule}
+    target: {ref: cpu}
+
+  - kind: horus_task
+    id: summary_cpu
+    name: Summary (CPU)
+    description: One row per molecule with energy, HOMO-LUMO gap, dipole, SCF cycles, convergence and wall time; failed molecules listed with their reason.
+    inputs:
+      - {id: per_molecule, name: Per-molecule results, kind: folder, path: per_molecule/}
+      - {id: route, name: Route, kind: file, path: route/route.json}
+    outputs:
+      - {id: table, name: Summary table, kind: file, path: results/summary.csv}
+      - {id: report, name: Report, kind: file, path: results/report.html}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:05:00"}
+    executor: *cpu_env
+    runtime:
+      kind: python_script
+      script: scripts/pyscf_batch.py
+      args: summary --results ${per_molecule} --route ${route} --out-csv ${table} --out-html ${report}
+    target: {ref: cpu}
+
+  - kind: horus_map
+    id: dft_gpu
+    name: DFT on GPU
+    description: The same single point per molecule with GPU4PySCF 1.9.4 on one NVIDIA L4.
+    over:
+      input_id: staged
+      as: item
+    slot_names: item
+    on_item_failure: drop
+    max_concurrency: 1
+    inputs:
+      - {id: staged, name: Staged molecules, kind: folder, path: staged/}
+      - *xc
+      - *basis
+      - *grid_level
+    outputs:
+      - {id: per_molecule_gpu, name: Per-molecule results (GPU), kind: folder, path: per_molecule_gpu/}
+    resources: {cpus: 4, gpus: 1, memory_gb: 14, walltime: "00:05:00"}
+    executor: *gpu_env
+    runtime:
+      kind: python_script
+      script: scripts/pyscf_batch.py
+      args: >-
+        dft --molecule ${item} --xc ${xc} --basis ${basis} --grid-level ${grid_level}
+        --device gpu --threads 4 --memory-mb 12000 --out ${per_molecule_gpu}
+    target: {ref: gpu}
+
+  - kind: horus_task
+    id: summary_gpu
+    name: Summary (GPU)
+    description: The same table for the GPU run.
+    inputs:
+      - {id: per_molecule_gpu, name: Per-molecule results (GPU), kind: folder, path: per_molecule_gpu/}
+      - {id: route, name: Route, kind: file, path: route/route.json}
+    outputs:
+      - {id: table_gpu, name: Summary table (GPU), kind: file, path: results_gpu/summary.csv}
+      - {id: report_gpu, name: Report (GPU), kind: file, path: results_gpu/report.html}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:05:00"}
+    executor: *gpu_env
+    runtime:
+      kind: python_script
+      script: scripts/pyscf_batch.py
+      args: summary --results ${per_molecule_gpu} --route ${route} --out-csv ${table_gpu} --out-html ${report_gpu}
+    target: {ref: gpu}
+
+_on_cpu: &on_cpu {kind: declarative, source_task: route, source_output: route, key: device, op: eq, value: cpu}
+_on_gpu: &on_gpu {kind: declarative, source_task: route, source_output: route, key: device, op: eq, value: gpu}
+
+edges:
+  - {source: artifact-molecules, source_output: molecules, target: route, target_input: molecules}
+  - {source: artifact-device, source_output: device, target: route, target_input: device}
+  # CPU branch
+  - {source: route, source_output: staged, target: dft_cpu, target_input: staged, condition: *on_cpu}
+  - {source: artifact-xc, source_output: xc, target: dft_cpu, target_input: xc}
+  - {source: artifact-basis, source_output: basis, target: dft_cpu, target_input: basis}
+  - {source: artifact-grid_level, source_output: grid_level, target: dft_cpu, target_input: grid_level}
+  - {source: dft_cpu, source_output: per_molecule, target: summary_cpu, target_input: per_molecule}
+  - {source: route, source_output: route, target: summary_cpu, target_input: route, condition: *on_cpu}
+  # GPU branch
+  - {source: route, source_output: staged, target: dft_gpu, target_input: staged, condition: *on_gpu}
+  - {source: artifact-xc, source_output: xc, target: dft_gpu, target_input: xc}
+  - {source: artifact-basis, source_output: basis, target: dft_gpu, target_input: basis}
+  - {source: artifact-grid_level, source_output: grid_level, target: dft_gpu, target_input: grid_level}
+  - {source: dft_gpu, source_output: per_molecule_gpu, target: summary_gpu, target_input: per_molecule_gpu}
+  - {source: route, source_output: route, target: summary_gpu, target_input: route, condition: *on_gpu}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
