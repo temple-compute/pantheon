@@ -14,12 +14,13 @@ _env: &env
   requirements:
     - "fairchem-core==2.24.0" # UMA Nitro is the default mode from 2.24.0
 
-# One L4-class GPU (Ampere or newer for Nitro).
+# One L4-class GPU (Ampere or newer for Nitro). Each task sets a walltime a
+# little above what the example takes, so the launch estimate stays close to
+# the real cost.
 _gpu: &gpu
   cpus: 4
   gpus: 1
   memory_gb: 16
-  walltime: "04:00:00"
 
 # Every task runs on one managed node that Temple Compute OS provisions for
 # the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
@@ -153,7 +154,7 @@ tasks:
     # The UMA checkpoints are gated on Hugging Face (facebook/UMA): bind
     # hf_token to a credential holding a token from an approved account.
     secrets: {HF_TOKEN: "${secret:hf_token}"}
-    resources: *gpu
+    resources: {<<: *gpu, walltime: "00:05:00"}
     executor: *env
     runtime:
       kind: python_script
@@ -185,7 +186,7 @@ tasks:
       - {id: thermo, name: Thermodynamics table, kind: file, path: results/thermo.csv}
       - {id: md_summary, name: Run summary, kind: file, path: results/md_summary.json}
     secrets: {HF_TOKEN: "${secret:hf_token}"}
-    resources: *gpu
+    resources: {<<: *gpu, walltime: "00:20:00"}
     executor: *env
     runtime:
       kind: python_script
@@ -207,6 +208,7 @@ tasks:
       - {id: md_summary, name: Run summary, kind: file, path: results/md_summary.json}
     outputs:
       - {id: report, name: MD report, kind: file, path: results/report.html}
+    resources: {walltime: "00:02:00"}
     executor:
       kind: shell
     runtime:
