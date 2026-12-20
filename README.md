@@ -143,6 +143,8 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-77 | [XRD Batch](workflows/materials/w10-xrd-batch/README.md) | Peaks, d-spacings, Scherrer and Williamson-Hall crystallite sizes and a journal-style figure for every powder XRD scan in a folder, with Praxis |
 | W-78 | [Battery Cycling Batch](workflows/materials/w11-battery-cycling-batch/README.md) | Capacity fade, cycle life, coulombic efficiency and dQ/dV for every Bio-Logic cell file in a folder, with Praxis and galvani |
 | W-79 | [EIS Circuit Fit Sweep](workflows/materials/w12-eis-circuit-fit-sweep/README.md) | Lin-KK check, equivalent-circuit fit and Nyquist and Bode figures for every impedance spectrum in a folder, with Praxis and impedance.py |
+| W-80 | [QE Convergence Sweep](workflows/materials/w13-qe-convergence-sweep/README.md) | Cutoff and k-point convergence for every structure in a folder with Quantum ESPRESSO 7.6 and SSSP: one pw.x SCF per cutoff and per mesh in parallel, energy, force and stress errors, and the cheapest settings within your thresholds |
+| W-81 | [QE Equation of State](workflows/materials/w14-qe-equation-of-state/README.md) | pw.x at every volume in parallel for each structure in a folder, then a Birch-Murnaghan fit for V0, B0, B0' and the lattice constant, with Quantum ESPRESSO 7.6 and SSSP |
 
 ### AI
 
