@@ -1,0 +1,12 @@
+# Quantum ESPRESSO 7.6 from conda-forge (MPICH build: mpiexec runs as any
+# user and needs no hostfile on one node), ASE for structure files.
+name: qe-convergence-sweep
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - qe=7.6=mpi_mpich_*_4
+  - ase=3.30.0
+  - spglib=2.8.0
+  - numpy
+  - matplotlib-base

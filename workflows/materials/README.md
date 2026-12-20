@@ -1,6 +1,6 @@
 # Materials: force-field and characterization workflows
 
-Workflows 01-08 are native Horus ports of the [atomate2](https://github.com/materialsproject/atomate2) force-field flows from the Materials Project: they run with machine-learned interatomic potentials (MACE-MP-0 by default) and fan the expensive steps out as parallel tasks. Workflow 09 runs a LAMMPS EAM temperature sweep. Workflows 10-12 analyse measured instrument data (XRD, battery cycling, impedance) with [Praxis](https://github.com/zmtsikriteas/praxis), one parallel task per file.
+Workflows 01-08 are native Horus ports of the [atomate2](https://github.com/materialsproject/atomate2) force-field flows from the Materials Project: they run with machine-learned interatomic potentials (MACE-MP-0 by default) and fan the expensive steps out as parallel tasks. Workflow 09 runs a LAMMPS EAM temperature sweep. Workflows 10-12 analyse measured instrument data (XRD, battery cycling, impedance) with [Praxis](https://github.com/zmtsikriteas/praxis), one parallel task per file. Workflows 13-14 run plane-wave DFT with [Quantum ESPRESSO](https://www.quantum-espresso.org) and SSSP pseudopotentials: cutoff and k-point convergence, and equations of state.
 
 ## Workflows
 
@@ -18,3 +18,5 @@ Workflows 01-08 are native Horus ports of the [atomate2](https://github.com/mate
 | 10 | [w10-xrd-batch](w10-xrd-batch/) | XRD Batch | [Praxis](https://github.com/zmtsikriteas/praxis) `analyse_xrd` building blocks (MIT) |
 | 11 | [w11-battery-cycling-batch](w11-battery-cycling-batch/) | Battery Cycling Batch | [Praxis](https://github.com/zmtsikriteas/praxis) `battery_cycling` (MIT) |
 | 12 | [w12-eis-circuit-fit-sweep](w12-eis-circuit-fit-sweep/) | EIS Circuit Fit Sweep | [impedance.py](https://github.com/ECSHackWeek/impedance.py) (MIT) |
+| 13 | [w13-qe-convergence-sweep](w13-qe-convergence-sweep/) | QE Convergence Sweep | [Quantum ESPRESSO](https://www.quantum-espresso.org) (GPL-2.0) with [SSSP](https://archive.materialscloud.org/record/2023.65) (CC BY 4.0) |
+| 14 | [w14-qe-equation-of-state](w14-qe-equation-of-state/) | QE Equation of State | [Quantum ESPRESSO](https://www.quantum-espresso.org) (GPL-2.0) with [SSSP](https://archive.materialscloud.org/record/2023.65) (CC BY 4.0) |

@@ -1,0 +1,237 @@
+kind: horus_workflow
+name: QE Equation of State
+# Structures + SSSP pseudopotentials -> [map] one pw.x run per volume (the
+# input cell scaled isotropically) -> third-order Birch-Murnaghan fit:
+# V0, E0, B0, B0' and the lattice parameters at V0.
+
+# --- reusable blocks -------------------------------------------------------
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
+# 16 GiB) runs two volumes at once, one MPI rank each, one per physical core.
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+# One conda env (Quantum ESPRESSO 7.6 MPICH build and ASE from conda-forge)
+# shared by every task and map clone. environment_dir resolves against
+# <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_qe: &qe
+  kind: conda_python_environment
+  conda: micromamba
+  environment_file: conda_env.yaml
+  environment_dir: "../../.horus_conda_env_w81"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+
+artifacts:
+  - id: structures
+    name: Structures
+    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 64 atoms each, near their equilibrium; a <name>.json next to a file sets its own occupations, smearing and degauss; CIF files are reduced to the primitive cell.
+    kind: folder
+    path: examples/structures/
+
+  - &library
+    id: library
+    name: SSSP library
+    kind: choice
+    path: params/library.json
+    value: efficiency
+    options:
+      - {value: efficiency, label: SSSP 1.3.0 PBE efficiency}
+      - {value: precision, label: SSSP 1.3.0 PBE precision}
+
+  - &ecutwfc
+    id: ecutwfc
+    name: ecutwfc (Ry)
+    description: "A number, or `sssp*F`: F times the largest SSSP cutoff of the structure's elements. Volume changes at a fixed cutoff change the basis, so equations of state need more than the SSSP value."
+    kind: string
+    path: params/ecutwfc.txt
+    value: sssp*2
+    max_length: 10
+
+  - &dual
+    id: dual
+    name: ecutrho / ecutwfc
+    description: "`auto` takes the largest SSSP ecutrho/ecutwfc ratio of the structure's elements: 8 for most ultrasoft and PAW files, 12 for Fe and Mn, 4 for norm-conserving."
+    kind: string
+    path: params/dual.txt
+    value: auto
+    max_length: 10
+
+  - &kspacing
+    id: kspacing
+    name: k-point spacing (1/Å)
+    description: Largest distance between k-points, 2π included, for the input cell; every volume uses the same mesh.
+    kind: number
+    path: params/kspacing.json
+    value: 0.1
+    min: 0.05
+    max: 1
+    step: 0.01
+
+  - &points
+    id: points
+    name: Volume points
+    kind: number
+    path: params/points.json
+    value: 7
+    min: 5
+    max: 15
+    step: 1
+
+  - &volume_range
+    id: volume_range
+    name: Volume range (±fraction)
+    description: Volumes run from (1 − range) to (1 + range) times the input volume.
+    kind: number
+    path: params/volume_range.json
+    value: 0.06
+    min: 0.01
+    max: 0.3
+    step: 0.01
+
+  - &calculation
+    id: calculation
+    name: Calculation per volume
+    kind: choice
+    path: params/calculation.json
+    value: scf
+    options:
+      - {value: scf, label: SCF (fixed atoms)}
+      - {value: relax, label: Relax atoms at fixed cell}
+
+  - &occupations
+    id: occupations
+    name: Occupations
+    description: Smearing for metals and small-gap systems, fixed for insulators; a <name>.json next to a structure overrides it.
+    kind: choice
+    path: params/occupations.json
+    value: smearing
+    options:
+      - {value: smearing, label: Smearing}
+      - {value: fixed, label: Fixed (insulators)}
+
+  - &smearing
+    id: smearing
+    name: Smearing
+    kind: choice
+    path: params/smearing.json
+    value: mv
+    options:
+      - {value: mv, label: Marzari-Vanderbilt (cold)}
+      - {value: mp, label: Methfessel-Paxton}
+      - {value: gaussian, label: Gaussian}
+      - {value: fd, label: Fermi-Dirac}
+
+  - &degauss
+    id: degauss
+    name: degauss (Ry)
+    kind: number
+    path: params/degauss.json
+    value: 0.02
+    min: 0.001
+    max: 0.1
+    step: 0.001
+
+tasks:
+  - kind: horus_task
+    id: setup
+    name: Pseudopotentials and volume points
+    description: Reads the structures, downloads the SSSP pseudopotentials they need and writes one scaled cell per volume.
+    inputs:
+      - {id: structures, name: Structures, kind: folder, path: examples/structures/}
+      - *library
+      - *ecutwfc
+      - *dual
+      - *kspacing
+      - *points
+      - *volume_range
+      - *calculation
+      - *occupations
+      - *smearing
+      - *degauss
+    outputs:
+      - {id: pseudos, name: Pseudopotentials, kind: folder, path: pseudos/}
+      - {id: points_out, name: Volume points, kind: folder, path: points/}
+      - {id: eos_setup, name: EOS setup, kind: file, path: results/setup.json}
+    executor: *qe
+    runtime:
+      kind: python_script
+      script: scripts/qe_eos.py
+      args: >-
+        setup --structures ${structures} --library ${library}
+        --ecutwfc ${ecutwfc} --dual ${dual} --kspacing ${kspacing}
+        --points ${points} --volume-range ${volume_range}
+        --calculation ${calculation} --occupations ${occupations}
+        --smearing ${smearing} --degauss ${degauss}
+        --out-pseudos ${pseudos} --out-points ${points_out} --out-setup ${eos_setup}
+    target: {ref: node}
+
+  # One clone per file in points/. ${runs} is the clone's own slot dir.
+  - kind: horus_map
+    id: volumes
+    name: pw.x per volume
+    description: One pw.x SCF (or fixed-cell relax) with stress at each volume.
+    over:
+      input_id: points_in
+      as: item
+    slot_names: item
+    max_concurrency: 2
+    inputs:
+      - {id: points_in, name: Volume points, kind: folder, path: points/}
+      - {id: pseudos, name: Pseudopotentials, kind: folder, path: pseudos/}
+    outputs:
+      - {id: runs, name: Volume runs, kind: folder, path: runs/}
+    resources:
+      cpus: 1
+      memory_gb: 6
+      walltime: "01:00:00"
+    executor: *qe
+    runtime:
+      kind: python_script
+      script: scripts/qe_eos.py
+      args: run --point ${item} --pseudos ${pseudos} --np ${task.resources.cpus} --out ${runs}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: report
+    name: Birch-Murnaghan fit
+    inputs:
+      - {id: runs_in, name: Volume runs, kind: folder, path: runs/}
+      - {id: eos_setup, name: EOS setup, kind: file, path: results/setup.json}
+    outputs:
+      - {id: report, name: EOS report, kind: file, path: results/report.html}
+      - {id: summary, name: Energies and pressures, kind: file, path: results/summary.csv}
+      - {id: eos, name: "V0, E0, B0 and B0'", kind: file, path: results/eos.json}
+      - {id: plot, name: EOS plot, kind: file, path: results/eos.png}
+    executor: *qe
+    runtime:
+      kind: python_script
+      script: scripts/qe_eos.py
+      args: >-
+        report --setup ${eos_setup} --runs ${runs_in}
+        --out-csv ${summary} --out-json ${eos} --out-png ${plot} --out-html ${report}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-structures, source_output: structures, target: setup, target_input: structures}
+  - {source: artifact-library, source_output: library, target: setup, target_input: library}
+  - {source: artifact-ecutwfc, source_output: ecutwfc, target: setup, target_input: ecutwfc}
+  - {source: artifact-dual, source_output: dual, target: setup, target_input: dual}
+  - {source: artifact-kspacing, source_output: kspacing, target: setup, target_input: kspacing}
+  - {source: artifact-points, source_output: points, target: setup, target_input: points}
+  - {source: artifact-volume_range, source_output: volume_range, target: setup, target_input: volume_range}
+  - {source: artifact-calculation, source_output: calculation, target: setup, target_input: calculation}
+  - {source: artifact-occupations, source_output: occupations, target: setup, target_input: occupations}
+  - {source: artifact-smearing, source_output: smearing, target: setup, target_input: smearing}
+  - {source: artifact-degauss, source_output: degauss, target: setup, target_input: degauss}
+  - {source: setup, source_output: points_out, target: volumes, target_input: points_in}
+  - {source: setup, source_output: pseudos, target: volumes, target_input: pseudos}
+  - {source: volumes, source_output: runs, target: report, target_input: runs_in}
+  - {source: setup, source_output: eos_setup, target: report, target_input: eos_setup}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

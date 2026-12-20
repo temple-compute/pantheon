@@ -62,6 +62,8 @@
  "workflows/materials/w10-xrd-batch": {"text": ["W-77 · MATERIALS", "XRD Batch", "Praxis · lmfit"], "photo": "photo-1546608135-e5de34abc308"},
  "workflows/materials/w11-battery-cycling-batch": {"text": ["W-78 · MATERIALS", "Battery Cycling", "Batch", "Praxis · galvani"], "photo": "photo-1742899273038-67ff67477663"},
  "workflows/materials/w12-eis-circuit-fit-sweep": {"text": ["W-79 · MATERIALS", "EIS Circuit", "Fit Sweep", "Praxis · impedance.py"], "photo": "photo-1517420704952-d9f39e95b43e"},
+ "workflows/materials/w13-qe-convergence-sweep": {"text": ["W-80 · MATERIALS", "QE Convergence", "Sweep", "Quantum ESPRESSO · SSSP"], "photo": "photo-1730578726760-bd351ae7070d"},
+ "workflows/materials/w14-qe-equation-of-state": {"text": ["W-81 · MATERIALS", "QE Equation", "of State", "Quantum ESPRESSO · SSSP"], "photo": "photo-1613057217733-a5902c30dcea"},
  "workflows/nf-core-ports/w01-demo": {"text": ["W-48 · NF-CORE", "nf-core/demo", "Read QC", "FastQC · seqtk · MultiQC"], "logo": "nf-core", "photo": "photo-1606206591513-adbfbdd7a177"},
  "workflows/nf-core-ports/w02-rnaseq": {"text": ["W-49 · NF-CORE", "nf-core/rnaseq", "RNA-seq", "STAR · Salmon · RSeQC · MultiQC"], "logo": "nf-core", "photo": "photo-1633167606207-d840b5070fc2", "rotate": 90},
  "workflows/nf-core-ports/w03-sarek": {"text": ["W-50 · NF-CORE", "nf-core/sarek", "Germline variants", "BWA · GATK · Strelka · MultiQC"], "logo": "nf-core", "photo": "photo-1702802120585-7b682d4e73de"},
