@@ -1,0 +1,206 @@
+kind: horus_workflow
+name: LAMMPS EAM Temperature Sweep
+# Fetch an EAM setfl potential -> one point per temperature -> [map] LAMMPS
+# NPT at each temperature, heating from the crystal and cooling from a melt
+# and a half-crystal, half-melt coexistence box -> density, energy, diffusion
+# and g(r) against temperature, melting window and coexistence melting point.
+
+# --- reusable blocks -------------------------------------------------------
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: c7i.4xlarge (16 vCPU, 32 GiB) runs four
+# temperature points at once with 4 MPI ranks each.
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: c7i.4xlarge}
+
+# One conda env (LAMMPS stable_22Jul2025_update6 from conda-forge) shared by
+# every map clone. environment_dir resolves against
+# <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_lammps: &lammps
+  kind: conda_python_environment
+  conda: micromamba
+  environment_file: conda_env.yaml
+  environment_dir: "../../.horus_conda_env_w76"
+  env:
+    OMP_NUM_THREADS: "1"
+
+artifacts:
+  - &potential_url
+    id: potential_url
+    name: EAM potential URL
+    description: An eam/alloy (setfl) file, fetched at run time.
+    kind: string
+    path: params/potential_url.txt
+    value: https://www.ctcms.nist.gov/potentials/Download/2001--Mishin-Y-Mehl-M-J-Papaconstantopoulos-D-A-et-al--Cu-1/2/Cu01.eam.alloy
+    max_length: 400
+
+  - &element
+    id: element
+    name: Element
+    description: Element of the file to simulate; its fcc or bcc lattice and mass come from the file.
+    kind: string
+    path: params/element.txt
+    value: Cu
+    max_length: 3
+
+  - &temperatures
+    id: temperatures
+    name: Temperatures (K)
+    description: Up to 24 temperatures, separated by spaces or commas.
+    kind: string
+    path: params/temperatures.txt
+    value: 300 600 900 1100 1200 1250 1300 1350 1400 1500 1700
+    max_length: 300
+
+  - &cells
+    id: cells
+    name: Cells per side
+    description: Cubic unit cells along each axis (8 gives 2048 atoms for fcc).
+    kind: number
+    path: params/cells.json
+    value: 8
+    min: 4
+    max: 20
+    step: 1
+
+  - &melt_K
+    id: melt_K
+    name: Melt temperature (K)
+    description: The cooling branch and the liquid half of the coexistence box melt here first; keep it well above the highest sweep temperature.
+    kind: number
+    path: params/melt_K.json
+    value: 2500
+    min: 500
+    max: 6000
+    step: 100
+
+  - &pressure_bar
+    id: pressure_bar
+    name: Pressure (bar)
+    kind: number
+    path: params/pressure_bar.json
+    value: 0
+    min: -100000
+    max: 1000000
+    step: 1
+
+  - &steps_eq
+    id: steps_eq
+    name: Equilibration steps
+    description: NPT steps at each temperature before averaging (1 fs each); also the length of the melt.
+    kind: number
+    path: params/steps_eq.json
+    value: 10000
+    min: 1000
+    max: 500000
+    step: 1000
+
+  - &steps_prod
+    id: steps_prod
+    name: Production steps
+    description: Averaged NPT steps at each temperature (1 fs each).
+    kind: number
+    path: params/steps_prod.json
+    value: 20000
+    min: 1000
+    max: 1000000
+    step: 1000
+
+tasks:
+  - kind: horus_task
+    id: setup
+    name: Potential and temperature points
+    description: Downloads the potential, reads the element's lattice from it and writes one point per temperature.
+    inputs:
+      - *potential_url
+      - *element
+      - *temperatures
+      - *cells
+      - *melt_K
+      - *pressure_bar
+      - *steps_eq
+      - *steps_prod
+    outputs:
+      - {id: potential, name: EAM potential, kind: file, path: potential/potential.eam.alloy}
+      - {id: points, name: Temperature points, kind: folder, path: points/}
+      - {id: sweep_setup, name: Sweep setup, kind: file, path: results/setup.json}
+    executor:
+      kind: shell
+    runtime:
+      kind: python_script
+      script: scripts/sweep.py
+      python: python3 # stdlib only
+      args: >-
+        setup --url ${potential_url} --element ${element}
+        --temperatures ${temperatures} --cells ${cells}
+        --melt-k ${melt_K} --pressure ${pressure_bar}
+        --steps-eq ${steps_eq} --steps-prod ${steps_prod}
+        --out-potential ${potential} --out-points ${points} --out-setup ${sweep_setup}
+    target: {ref: node}
+
+  # One clone per file in points/. ${runs} is the clone's own slot dir.
+  - kind: horus_map
+    id: md
+    name: LAMMPS NPT per temperature
+    description: Heating from the crystal, cooling from a melt and a half-crystal, half-melt coexistence box at one temperature.
+    over:
+      input_id: points_in
+      as: item
+    slot_names: item
+    max_concurrency: 4
+    inputs:
+      - {id: points_in, name: Temperature points, kind: folder, path: points/}
+      - {id: potential, name: EAM potential, kind: file, path: potential/potential.eam.alloy}
+    outputs:
+      - {id: runs, name: Temperature runs, kind: folder, path: runs/}
+    resources:
+      cpus: 4
+      memory_gb: 4
+      walltime: "01:00:00"
+    executor: *lammps
+    runtime:
+      kind: python_script
+      script: scripts/sweep.py
+      args: >-
+        run --point ${item} --potential ${potential}
+        --np ${task.resources.cpus} --out ${runs}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: report
+    name: Sweep report
+    inputs:
+      - {id: runs_in, name: Temperature runs, kind: folder, path: runs/}
+      - {id: sweep_setup, name: Sweep setup, kind: file, path: results/setup.json}
+    outputs:
+      - {id: report, name: Sweep report, kind: file, path: results/report.html}
+      - {id: summary, name: Summary, kind: file, path: results/summary.csv}
+      - {id: sweep, name: "Melting point, window and fits", kind: file, path: results/sweep.json}
+    executor:
+      kind: shell
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: >-
+        --runs ${runs_in} --setup ${sweep_setup} --out ${report} --summary ${summary}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-potential_url, source_output: potential_url, target: setup, target_input: potential_url}
+  - {source: artifact-element, source_output: element, target: setup, target_input: element}
+  - {source: artifact-temperatures, source_output: temperatures, target: setup, target_input: temperatures}
+  - {source: artifact-cells, source_output: cells, target: setup, target_input: cells}
+  - {source: artifact-melt_K, source_output: melt_K, target: setup, target_input: melt_K}
+  - {source: artifact-pressure_bar, source_output: pressure_bar, target: setup, target_input: pressure_bar}
+  - {source: artifact-steps_eq, source_output: steps_eq, target: setup, target_input: steps_eq}
+  - {source: artifact-steps_prod, source_output: steps_prod, target: setup, target_input: steps_prod}
+  - {source: setup, source_output: points, target: md, target_input: points_in}
+  - {source: setup, source_output: potential, target: md, target_input: potential}
+  - {source: md, source_output: runs, target: report, target_input: runs_in}
+  - {source: setup, source_output: sweep_setup, target: report, target_input: sweep_setup}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

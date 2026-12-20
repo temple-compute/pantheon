@@ -1,0 +1,9 @@
+# LAMMPS from conda-forge: version 2025.07.22 build 7 is upstream
+# stable_22Jul2025_update6, the newest LAMMPS on conda-forge (December 2026).
+# CPU build with MPICH: mpiexec runs as any user and needs no hostfile on one node.
+name: lammps-eam-sweep
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - lammps=2025.07.22=cpu_py312_*_mpi_mpich_7
