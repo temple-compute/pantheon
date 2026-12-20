@@ -1,0 +1,205 @@
+kind: horus_workflow
+name: DDP Scaling Test with Checkpoint and Resume
+# A small character-level Transformer trained with PyTorch DDP through
+# torchrun at 1, 2 and 4 processes on one CPU node (gloo), and once on one
+# L4 GPU (NCCL). Every run saves a torch.distributed.checkpoint (DCP)
+# checkpoint half way, resumes from it in a new torchrun launch and records
+# tokens/s; the report is the scaling table.
+
+# --- reusable blocks -------------------------------------------------------
+# environment_dir is resolved against <target dir>/<task id>/<execution id>/,
+# so ../../ puts the env at the target's root, where every map clone shares it.
+_env_cpu: &env_cpu
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w75_cpu"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: cpu # CPU torch wheels, no CUDA libraries
+  requirements:
+    - "torch==2.16.0"
+    - "numpy==2.5.5" # not a torch dependency, but dcp.save gathers objects through it
+
+_env_gpu: &env_gpu
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w75_gpu"
+  python: "3.12"
+  env:
+    UV_TORCH_BACKEND: auto # torch wheels that match the node's CUDA driver
+  requirements:
+    - "torch==2.16.0"
+    - "numpy==2.5.5" # not a torch dependency, but dcp.save gathers objects through it
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:05:00"
+
+# Two managed nodes that Temple Compute OS provisions for the run and removes
+# after it: c7i.4xlarge (16 vCPU, 32 GiB) for the CPU runs and g6.xlarge
+# (4 vCPU, 16 GiB, one NVIDIA L4 with 24 GB) for the GPU run and the report.
+# A Horus task runs on one machine, so no run here spans two nodes. To run on this
+# machine instead, set both to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  cpu: {kind: terraform, instance_type: c7i.4xlarge}
+  gpu: {kind: terraform, instance_type: g6.xlarge}
+
+artifacts:
+  - id: corpus
+    name: Training text
+    description: >-
+      Plain UTF-8 text; the model learns to predict the next character. The
+      sample is the first 250 kB of Jane Austen's Pride and Prejudice (public
+      domain, Project Gutenberg eBook #1342, header and licence removed).
+    kind: file
+    path: examples/pride_and_prejudice.txt
+
+  - id: process_counts
+    name: Process counts
+    description: Comma-separated torchrun process counts to compare on the CPU node, each between 1 and 16.
+    kind: string
+    path: params/process_counts.txt
+    value: "1,2,4"
+
+  - id: steps
+    name: Steps
+    description: Optimizer steps per run; the checkpoint is saved at half and the run resumes from it.
+    kind: number
+    path: params/steps.json
+    value: 100
+    min: 20
+    max: 5000
+    step: 10
+
+  - id: threads_per_process
+    name: CPU threads per process
+    description: OMP_NUM_THREADS for every CPU process; process count times threads should not exceed 16.
+    kind: number
+    path: params/threads_per_process.json
+    value: 2
+    min: 1
+    max: 16
+    step: 1
+
+  - id: gpu_peak_tflops
+    name: GPU peak TFLOP/s
+    description: Dense BF16 peak of the GPU, for model FLOPs utilization (MFU); 121 for the NVIDIA L4.
+    kind: number
+    path: params/gpu_peak_tflops.json
+    value: 121
+    min: 1
+    max: 10000
+    step: 1
+
+tasks:
+  - kind: horus_task
+    id: plan
+    name: Check inputs
+    description: Checks the process counts and writes one file per count for the scaling map; both training stages start after it.
+    inputs:
+      - {id: process_counts, name: Process counts, kind: string, path: params/process_counts.txt}
+    outputs:
+      - {id: plan, name: Process counts, kind: folder, path: plan/}
+    resources: *small
+    executor: {kind: shell}
+    runtime:
+      kind: command
+      command: >-
+        python3 -c "import os, sys;
+        v = sorted({int(x) for x in sys.argv[1].replace(' ', '').split(',') if x});
+        assert v and all(1 <= n <= 16 for n in v), v;
+        os.makedirs(sys.argv[2], exist_ok=True);
+        [open(os.path.join(sys.argv[2], f'procs_{n:02d}.txt'), 'w').write(str(n)) for n in v]"
+        "${process_counts}" ${plan}
+    target: {ref: cpu}
+
+  # One clone per process count, one at a time so each has the whole node.
+  - kind: horus_map
+    id: scale
+    name: torchrun on CPU
+    description: Trains with DDP over gloo at this process count, saves a DCP checkpoint half way and resumes from it in a second torchrun launch.
+    over:
+      input_id: plan
+      as: item
+    slot_names: item
+    max_concurrency: 1
+    inputs:
+      - {id: plan, name: Process counts, kind: folder, path: plan/}
+      - {id: corpus, name: Training text, kind: file, path: examples/pride_and_prejudice.txt}
+      - {id: steps, name: Steps, kind: number, path: params/steps.json}
+      - {id: threads_per_process, name: CPU threads per process, kind: number, path: params/threads_per_process.json}
+    outputs:
+      - {id: scale, name: CPU runs, kind: folder, path: runs/}
+    resources:
+      cpus: 16
+      memory_gb: 28
+      walltime: "00:20:00" # about 1 min per process count after the first clone builds the environment
+    executor: *env_cpu
+    runtime:
+      kind: python_script
+      script: scripts/ddp_scale.py
+      args: >-
+        --procs ${item} --data ${corpus} --device cpu --steps ${steps}
+        --threads ${threads_per_process} --out ${scale}
+    target: {ref: cpu}
+
+  - kind: horus_task
+    id: gpu
+    name: torchrun on one GPU
+    description: The same run on one L4 over NCCL with bf16 autocast, with the checkpoint, the resume and the MFU.
+    inputs:
+      - {id: plan, name: Process counts, kind: folder, path: plan/}
+      - {id: corpus, name: Training text, kind: file, path: examples/pride_and_prejudice.txt}
+      - {id: steps, name: Steps, kind: number, path: params/steps.json}
+      - {id: gpu_peak_tflops, name: GPU peak TFLOP/s, kind: number, path: params/gpu_peak_tflops.json}
+    outputs:
+      - {id: gpu_run, name: GPU run, kind: folder, path: gpu/}
+    resources:
+      cpus: 4
+      gpus: 1
+      memory_gb: 12
+      walltime: "00:20:00" # the CUDA torch download is most of it
+    executor: *env_gpu
+    runtime:
+      kind: python_script
+      script: scripts/ddp_scale.py
+      args: >-
+        --procs 1 --data ${corpus} --device cuda --bf16 --steps ${steps}
+        --peak_tflops ${gpu_peak_tflops} --out ${gpu_run}
+    target: {ref: gpu}
+
+  - kind: horus_task
+    id: report
+    name: Scaling report
+    description: Tokens/s, speedup and efficiency per process count, checkpoint and resume checks, and the GPU run.
+    inputs:
+      - {id: scale, name: CPU runs, kind: folder, path: runs/}
+      - {id: gpu_run, name: GPU run, kind: folder, path: gpu/}
+    outputs:
+      - {id: scaling_csv, name: Scaling table, kind: file, path: results/scaling.csv}
+      - {id: report_html, name: Scaling report, kind: file, path: results/report.html}
+    resources: *small
+    executor: {kind: shell}
+    runtime:
+      kind: python_script
+      script: scripts/report.py
+      python: python3 # stdlib only
+      args: --runs ${scale} --gpu ${gpu_run} --csv ${scaling_csv} --out ${report_html}
+    target: {ref: gpu} # after the GPU run, so the CPU node is already gone
+
+edges:
+  - {source: artifact-process_counts, source_output: process_counts, target: plan, target_input: process_counts}
+  - {source: plan, source_output: plan, target: scale, target_input: plan}
+  - {source: artifact-corpus, source_output: corpus, target: scale, target_input: corpus}
+  - {source: artifact-steps, source_output: steps, target: scale, target_input: steps}
+  - {source: artifact-threads_per_process, source_output: threads_per_process, target: scale, target_input: threads_per_process}
+  - {source: plan, source_output: plan, target: gpu, target_input: plan}
+  - {source: artifact-corpus, source_output: corpus, target: gpu, target_input: corpus}
+  - {source: artifact-steps, source_output: steps, target: gpu, target_input: steps}
+  - {source: artifact-gpu_peak_tflops, source_output: gpu_peak_tflops, target: gpu, target_input: gpu_peak_tflops}
+  - {source: scale, source_output: scale, target: report, target_input: scale}
+  - {source: gpu, source_output: gpu_run, target: report, target_input: gpu_run}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
