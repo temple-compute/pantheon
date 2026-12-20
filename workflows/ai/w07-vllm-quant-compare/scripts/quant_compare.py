@@ -123,9 +123,11 @@ def plan(variants_path: str, prompts: str, out: str) -> list[dict]:
 
 # ---------------------------------------------------------------- measure
 
+# Each key takes the first pattern that matches, the last hit of it in the log.
 LOG_PATTERNS = {
     "weights_gib": r"Model loading took ([\d.]+) GiB memory",
-    "kv_cache_gib": r"Available KV cache memory: ([\d.]+) GiB",
+    # The cache after warm-up; "Available KV cache memory" is the estimate before it.
+    "kv_cache_gib": (r"Extended KV cache to \d+ blocks \(([\d.]+) GiB\)", r"Available KV cache memory: ([\d.]+) GiB"),
     "kv_cache_tokens": r"KV cache size: ([\d,]+) tokens",
     "max_concurrency": r"Maximum concurrency for [\d,]+ tokens per request: ([\d.]+)x",
     "loading_weights_s": r"Loading weights took ([\d.]+) seconds",
@@ -136,10 +138,12 @@ LOG_KEEP = re.compile(r"quantiz|fp8|marlin|awq|gptq|kernel|fall(ing)? ?back|W8A1
 
 def parse_log(text: str) -> dict:
     found = {}
-    for key, pat in LOG_PATTERNS.items():
-        hits = re.findall(pat, text)
-        if hits:
-            found[key] = float(hits[-1].replace(",", ""))
+    for key, pats in LOG_PATTERNS.items():
+        for pat in (pats,) if isinstance(pats, str) else pats:
+            hits = re.findall(pat, text)
+            if hits:
+                found[key] = float(hits[-1].replace(",", ""))
+                break
     if "kv_cache_tokens" in found:
         found["kv_cache_tokens"] = int(found["kv_cache_tokens"])
     keep = []
@@ -365,11 +369,13 @@ def agreement(rows: list[dict], ref: dict[str, str], other: dict[str, str]) -> d
     sims = [similarity(ref.get(r["id"], ""), other.get(r["id"], "")) for r in free]
     return {
         "answers_checked": n,
-        "answer_agreement": round(sum(ans[i] == ans_ref[i] for i in ans) / n, 3) if n else None,
+        "answer_agreement": round(sum(a is not None and ans[i] == a for i, a in ans_ref.items()) / n, 3) if n else None,
         "accuracy": round(sum(ans[i] is not None and ans[i] == gold[i] for i in ans) / n, 3) if n else None,
         "free_text_checked": len(free),
         "free_text_similarity": round(sum(sims) / len(sims), 3) if sims else None,
-        "identical_outputs": round(sum(ref.get(r["id"]) == other.get(r["id"]) for r in rows) / len(rows), 3),
+        "identical_outputs": round(
+            sum(ref.get(r["id"]) is not None and ref.get(r["id"]) == other.get(r["id"]) for r in rows) / len(rows), 3
+        ),
     }
 
 
@@ -524,6 +530,20 @@ def selftest() -> None:
         "max_concurrency": 9.0,
         "log_lines": ["Your GPU does not have native support for FP8 computation; using FP8 Marlin"],
     }
+    # Real vLLM 0.35 lines (BF16 and fp8_per_tensor on an L4): the cache shrinks after warm-up.
+    for est, final, tokens, blocks in (("5.36", "3.52", "25,600", 400), ("11.45", "9.56", "69,632", 1088)):
+        log = (
+            f"INFO 12-20 18:10:44 [gpu_worker.py:866] Available KV cache memory: {est} GiB\n"
+            f"INFO 12-20 18:11:10 [kv_cache_utils.py:1218] GPU KV cache size: {tokens} tokens, "
+            "Maximum concurrency for 4,096 tokens per request: 6.25x\n"
+            f"INFO 12-20 18:11:10 [extensible_kv_cache.py:546] Extended KV cache to {blocks} blocks ({final} GiB).\n"
+        )
+        got = parse_log(log)
+        assert got["kv_cache_gib"] == float(final) and got["kv_cache_tokens"] == int(tokens.replace(",", ""))
+        assert parse_log(log.splitlines()[0])["kv_cache_gib"] == float(est)  # older vLLM: no extension line
+    # A missing reply or answer on both sides is not agreement.
+    none = agreement([{"id": "q", "answer": "1"}, {"id": "t", "answer": None}], {}, {"q": "no answer"})
+    assert none["answer_agreement"] == 0 and none["identical_outputs"] == 0
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         prompts = [{"id": "m1", "prompt": "1+1?", "answer": "2"}, {"id": "m2", "prompt": "2+2?", "answer": 4}]
