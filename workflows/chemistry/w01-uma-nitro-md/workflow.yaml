@@ -16,7 +16,8 @@ _env: &env
 
 # One L4-class GPU (Ampere or newer for Nitro). Each task sets its own
 # walltime, a little over the example's run on a fresh managed node (uv env
-# build and checkpoint download included): relax 2 min, md 12 min on an L4.
+# build and checkpoint download included): relax 2:04, md 12:07 to 12:13 on
+# an L4 over two runs.
 # Managed nodes use it only for the launch estimate, which for the example
 # lands close to what a run bills. The estimate never goes above walltime, so
 # raise it for bigger systems or more steps. Slurm enforces it, and a cold
@@ -159,7 +160,7 @@ tasks:
     # The UMA checkpoints are gated on Hugging Face (facebook/UMA): bind
     # hf_token to a credential holding a token from an approved account.
     secrets: {HF_TOKEN: "${secret:hf_token}"}
-    resources: {<<: *gpu, walltime: "00:03:00"}
+    resources: {<<: *gpu, walltime: "00:02:30"}
     executor: *env
     runtime:
       kind: python_script
@@ -191,7 +192,7 @@ tasks:
       - {id: thermo, name: Thermodynamics table, kind: file, path: results/thermo.csv}
       - {id: md_summary, name: Run summary, kind: file, path: results/md_summary.json}
     secrets: {HF_TOKEN: "${secret:hf_token}"}
-    resources: {<<: *gpu, walltime: "00:15:00"}
+    resources: {<<: *gpu, walltime: "00:12:30"}
     executor: *env
     runtime:
       kind: python_script
