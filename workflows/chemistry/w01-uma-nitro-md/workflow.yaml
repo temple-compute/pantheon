@@ -15,7 +15,7 @@ _env: &env
     - "fairchem-core==2.24.0" # UMA Nitro is the default mode from 2.24.0
 
 # One L4-class GPU (Ampere or newer for Nitro). Each task sets its own
-# walltime, a little over the example's run on a fresh managed node (uv env
+# walltime, about 10-20% over the example's run on a fresh managed node (uv env
 # build and checkpoint download included): relax 2:04, md 12:07 to 12:13 on
 # an L4 over two runs.
 # Managed nodes use it only for the launch estimate, which for the example
@@ -192,7 +192,7 @@ tasks:
       - {id: thermo, name: Thermodynamics table, kind: file, path: results/thermo.csv}
       - {id: md_summary, name: Run summary, kind: file, path: results/md_summary.json}
     secrets: {HF_TOKEN: "${secret:hf_token}"}
-    resources: {<<: *gpu, walltime: "00:12:30"}
+    resources: {<<: *gpu, walltime: "00:13:30"}
     executor: *env
     runtime:
       kind: python_script
