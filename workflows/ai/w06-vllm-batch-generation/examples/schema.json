@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "sentiment": {
+      "type": "string",
+      "enum": [
+        "positive",
+        "neutral",
+        "negative"
+      ]
+    },
+    "topic": {
+      "type": "string",
+      "enum": [
+        "billing",
+        "bike_condition",
+        "app",
+        "account",
+        "stations",
+        "safety",
+        "feature_request",
+        "praise",
+        "other"
+      ]
+    },
+    "urgency": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "sentiment",
+    "topic",
+    "urgency",
+    "summary"
+  ],
+  "additionalProperties": false
+}
