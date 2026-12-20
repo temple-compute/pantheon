@@ -1,0 +1,138 @@
+kind: horus_workflow
+name: Thermal Analysis Batch
+# pyngb and text-export readers over a folder of DSC, TGA and STA runs:
+# [map] segments, DSC onsets, peaks, enthalpies and Tg, TGA steps and a figure per file -> summary table and event map.
+
+# One uv env shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it. To run on this machine instead, set `node`
+# to `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w85"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+  requirements:
+    - "pyngb==0.6.1"
+    - "praxis-sci==1.0.0"
+
+artifacts:
+  - id: runs
+    name: Thermal runs
+    description: Folder of DSC, TGA or STA runs, one per file - NETZSCH .ngb-* or ASCII export, TA Instruments TRIOS CSV export, or a text table with a units row.
+    kind: folder
+    path: examples/runs/
+
+  - &exo
+    id: exo
+    name: Exotherm direction
+    kind: choice
+    path: params/exo.json
+    value: auto
+    options:
+      - {value: auto, label: From the file (else up)}
+      - {value: up, label: Exo up}
+      - {value: down, label: Exo down}
+
+  - &min_prominence_pct
+    id: min_prominence_pct
+    name: Minimum DSC peak (% of the segment's range)
+    kind: number
+    path: params/min_prominence_pct.json
+    value: 10
+    min: 1
+    max: 50
+    step: 1
+
+  - &min_loss_pct
+    id: min_loss_pct
+    name: Minimum TGA step (% mass)
+    kind: number
+    path: params/min_loss_pct.json
+    value: 1
+    min: 0.1
+    max: 20
+    step: 0.1
+
+  - &style
+    id: style
+    name: Figure style
+    kind: choice
+    path: params/style.json
+    value: nature
+    options:
+      - {value: nature, label: Nature}
+      - {value: science, label: Science}
+      - {value: acs, label: ACS}
+      - {value: elsevier, label: Elsevier}
+      - {value: wiley, label: Wiley}
+      - {value: rsc, label: RSC}
+      - {value: springer, label: Springer}
+      - {value: ieee, label: IEEE}
+      - {value: mdpi, label: MDPI}
+
+tasks:
+  # One clone per file; ${per_file} is the clone's slot dir (per_file/<name>/).
+  - kind: horus_map
+    id: analyse
+    name: Analyse runs
+    description: Splits each run into heating and cooling segments, finds DSC peaks, onsets, enthalpies and Tg and TGA mass-loss steps, and plots them.
+    over:
+      input_id: runs
+      as: item
+    slot_names: item
+    max_concurrency: 4
+    inputs:
+      - {id: runs, name: Thermal runs, kind: folder, path: examples/runs/}
+      - *exo
+      - *min_prominence_pct
+      - *min_loss_pct
+      - *style
+    outputs:
+      - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:20:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/thermal.py
+      args: >-
+        analyse --file ${item} --out ${per_file} --exo ${exo}
+        --min-prominence-pct ${min_prominence_pct} --min-loss-pct ${min_loss_pct} --style ${style}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per event of every file and a map of all event temperatures.
+    inputs:
+      - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+      - *style
+    outputs:
+      - {id: table, name: Event table, kind: file, path: results/thermal_events.csv}
+      - {id: overview, name: Event map, kind: file, path: results/events.png}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/thermal.py
+      args: summary --results ${per_file} --out-csv ${table} --out-figure ${overview} --style ${style}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-runs, source_output: runs, target: analyse, target_input: runs}
+  - {source: artifact-exo, source_output: exo, target: analyse, target_input: exo}
+  - {source: artifact-min_prominence_pct, source_output: min_prominence_pct, target: analyse, target_input: min_prominence_pct}
+  - {source: artifact-min_loss_pct, source_output: min_loss_pct, target: analyse, target_input: min_loss_pct}
+  - {source: artifact-style, source_output: style, target: analyse, target_input: style}
+  - {source: analyse, source_output: per_file, target: summary, target_input: per_file}
+  - {source: artifact-style, source_output: style, target: summary, target_input: style}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

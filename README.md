@@ -145,6 +145,9 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-79 | [EIS Circuit Fit Sweep](workflows/materials/w12-eis-circuit-fit-sweep/README.md) | Lin-KK check, equivalent-circuit fit and Nyquist and Bode figures for every impedance spectrum in a folder, with Praxis and impedance.py |
 | W-80 | [QE Convergence Sweep](workflows/materials/w13-qe-convergence-sweep/README.md) | Cutoff and k-point convergence for every structure in a folder with Quantum ESPRESSO 7.6 and SSSP: one pw.x SCF per cutoff and per mesh in parallel, energy, force and stress errors, and the cheapest settings within your thresholds |
 | W-81 | [QE Equation of State](workflows/materials/w14-qe-equation-of-state/README.md) | pw.x at every volume in parallel for each structure in a folder, then a Birch-Murnaghan fit for V0, B0, B0' and the lattice constant, with Quantum ESPRESSO 7.6 and SSSP |
+| W-83 | [XPS Batch](workflows/materials/w15-xps-batch/README.md) | Binding-energy calibration, Shirley areas, atomic % and a figure for every region of every VAMAS file in a folder, with vamas |
+| W-84 | [Vibrational Spectra Batch](workflows/materials/w16-vibrational-spectra-batch/README.md) | CSV, arPLS baseline, peak table and figure for every Raman and IR file in a folder (WDF, SPA, SPC, OPUS, JCAMP-DX), with SpectroChemPy and pybaselines |
+| W-85 | [Thermal Analysis Batch](workflows/materials/w17-thermal-analysis-batch/README.md) | DSC onsets, peaks, enthalpies and Tg and TGA mass-loss steps for every NETZSCH, TA Instruments or text-export run in a folder, with pyngb |
 
 ### AI
 
