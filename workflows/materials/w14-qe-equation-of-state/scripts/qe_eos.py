@@ -103,6 +103,7 @@ def pw_input(p: dict, pseudo_dir: Path, outdir: Path) -> str:
         f"  pseudo_dir = '{pseudo_dir}'",
         "  tprnfor = .true.",
         "  tstress = .true.",
+        "  disk_io = 'nowf'",
         "/",
         "&SYSTEM",
         "  ibrav = 0",
@@ -138,8 +139,11 @@ def pw_input(p: dict, pseudo_dir: Path, outdir: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def parse_pw(text: str, nat: int) -> dict:
+def parse_pw(text: str, nat: int, calculation: str = "scf") -> dict:
     res = {"converged": "convergence has been achieved" in text and "convergence NOT achieved" not in text}
+    if calculation == "relax":
+        # A fixed-cell relax counts only when BFGS itself finished.
+        res["converged"] = res["converged"] and ("bfgs converged" in text or "End of BFGS Geometry Optimization" in text)
     energies = re.findall(r"^!\s+total energy\s+=\s+(-?[\d.]+)\s+Ry", text, re.M)
     if energies:
         res["energy_ry"] = float(energies[-1])
@@ -165,6 +169,21 @@ def parse_pw(text: str, nat: int) -> dict:
     return res
 
 
+OVERRIDE_KEYS = {"occupations", "smearing", "degauss"}
+
+
+def overrides(path: Path) -> dict:
+    """Optional <name>.json next to a structure: its own occupations, smearing and degauss."""
+    side = path.with_suffix(".json")
+    if not side.exists():
+        return {}
+    data = json.loads(side.read_text())
+    bad = set(data) - OVERRIDE_KEYS
+    if bad or data.get("occupations", "smearing") not in ("smearing", "fixed"):
+        sys.exit(f"{side.name}: only occupations (smearing or fixed), smearing and degauss are allowed")
+    return data
+
+
 def ecut_value(text: str, sssp: float) -> float:
     """`sssp`, `sssp*F` (a multiple of the largest SSSP cutoff) or a number in Ry."""
     m = re.fullmatch(r"\s*sssp\s*(?:\*\s*([\d.]+))?\s*", text.lower())
@@ -175,9 +194,10 @@ def ecut_value(text: str, sssp: float) -> float:
 
 
 def setup(a: argparse.Namespace) -> None:
-    files = sorted(p for p in Path(a.structures).iterdir() if p.is_file() and not p.name.startswith("."))
+    # <name>.json files are per-structure settings, not structures.
+    files = sorted(p for p in Path(a.structures).iterdir() if p.is_file() and not p.name.startswith(".") and p.suffix.lower() != ".json")
     if not files:
-        sys.exit("the structures folder is empty")
+        sys.exit("the structures folder has no structure files")
     if not 5 <= a.points <= 15:
         sys.exit("give 5-15 volume points")
     if not 0.01 <= a.volume_range <= 0.3:
@@ -223,13 +243,14 @@ def setup(a: argparse.Namespace) -> None:
     out = Path(a.out_points)
     out.mkdir(parents=True, exist_ok=True)
     fractions = [1 - a.volume_range + 2 * a.volume_range * i / (a.points - 1) for i in range(a.points)]
-    summary = {"library": library, "occupations": a.occupations, "smearing": a.smearing, "degauss": a.degauss, "calculation": a.calculation, "structures": {}}
+    summary = {"library": library, "calculation": a.calculation, "structures": {}}
     for name, (f, atoms, conventional) in structures.items():
         els = sorted(set(atoms.get_chemical_symbols()))
-        hard = any(kinds[e] in ("US", "PAW") for e in els)
-        dual = float(a.dual) if a.dual != "auto" else (8.0 if hard else 4.0)
+        # auto: the largest SSSP ratio of the structure's elements (8 for most US/PAW, 12 for Fe and Mn, 4 for NC).
+        dual = max(4.0, float(a.dual) if a.dual != "auto" else max(table[e]["cutoff_rho"] / table[e]["cutoff_wfc"] for e in els))
         ecut = ecut_value(a.ecutwfc, max(table[e]["cutoff_wfc"] for e in els))
-        ecutrho = ecut * max(dual, 4.0)
+        ecutrho = ecut * dual
+        occ = {"occupations": a.occupations, "smearing": a.smearing, "degauss": a.degauss, **overrides(f)}
         mesh = kmesh(atoms.cell, a.kspacing)
         for frac in fractions:
             scaled = atoms.copy()
@@ -242,9 +263,7 @@ def setup(a: argparse.Namespace) -> None:
                 "cell": scaled.cell.tolist(),
                 "positions": scaled.positions.tolist(),
                 "species": {e: {"upf": table[e]["filename"], "mass": float(atoms[atoms.get_chemical_symbols().index(e)].mass)} for e in els},
-                "occupations": a.occupations,
-                "smearing": a.smearing,
-                "degauss": a.degauss,
+                **occ,
                 "ecutwfc": ecut,
                 "ecutrho": ecutrho,
                 "kmesh": mesh,
@@ -261,8 +280,9 @@ def setup(a: argparse.Namespace) -> None:
             "ecutwfc": ecut,
             "ecutrho": ecutrho,
             "kmesh": mesh,
+            **occ,
         }
-        print(f"{name}: {atoms.get_chemical_formula()}, {a.points} volumes {fractions[0]:.3f}-{fractions[-1]:.3f}, {ecut:g}/{ecutrho:g} Ry, k {mesh}")
+        print(f"{name}: {atoms.get_chemical_formula()}, {a.points} volumes {fractions[0]:.3f}-{fractions[-1]:.3f}, {ecut:g}/{ecutrho:g} Ry, k {mesh}, {occ['occupations']}")
     Path(a.out_setup).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out_setup).write_text(json.dumps(summary, indent=2))
 
@@ -282,7 +302,7 @@ def run(a: argparse.Namespace) -> None:
         proc = subprocess.run(["mpiexec", "-n", str(np_), "pw.x", "-nk", str(nk), "-in", str(inp)], stdout=log, stderr=subprocess.STDOUT, cwd=out)
     elapsed = time.time() - t0
     shutil.rmtree(scratch, ignore_errors=True)
-    res = parse_pw((out / "pw.out").read_text(errors="replace"), len(p["symbols"]))
+    res = parse_pw((out / "pw.out").read_text(errors="replace"), len(p["symbols"]), p["calculation"])
     vol = abs(
         float(
             sum(
@@ -380,7 +400,7 @@ def report(a: argparse.Namespace) -> None:
             continue
         scale = (fit["V0_a3"] / (s["input_volume_a3"] / n)) ** (1 / 3)
         res = {k: v for k, v in fit.items() if k not in ("energy", "pressure")}
-        res.update(formula=s["formula"], natoms=n, ecutwfc=s["ecutwfc"], ecutrho=s["ecutrho"], kmesh="x".join(map(str, s["kmesh"])), pseudos=s["pseudos"])
+        res.update(formula=s["formula"], natoms=n, ecutwfc=s["ecutwfc"], ecutrho=s["ecutrho"], kmesh="x".join(map(str, s["kmesh"])), pseudos=s["pseudos"], occupations=s["occupations"], smearing=s["smearing"], degauss_ry=s["degauss"])
         res["cell_lengths_at_V0_a"] = [round(x * scale, 5) for x in s["input_cellpar"][:3]]
         if s.get("cif_conventional_cellpar"):
             res["conventional_lengths_at_V0_a"] = [round(x * scale, 5) for x in s["cif_conventional_cellpar"][:3]]
@@ -417,9 +437,6 @@ def report(a: argparse.Namespace) -> None:
         "failed_points": failed,
         "library": info["library"],
         "calculation": info["calculation"],
-        "occupations": info["occupations"],
-        "smearing": info["smearing"],
-        "degauss_ry": info["degauss"],
         "structures": results,
     }
     Path(a.out_json).write_text(json.dumps(out, indent=2))
@@ -440,7 +457,7 @@ def report(a: argparse.Namespace) -> None:
         flag = "" if r["inside_range"] else " (outside the volume range)"
         html.append(
             f"<tr><td>{name} ({r['formula']})</td><td>{r['V0_a3']:.3f}{flag}</td><td>{r['E0_ev']:.4f}</td><td>{r['B0_gpa']:.1f}</td><td>{r['B0_prime']:.2f}</td>"
-            f"<td>{', '.join(f'{x:.4f}' for x in lengths)}</td><td>{r['rms_residual_mev']:.3f}</td><td>{r['max_pressure_gap_gpa']}</td><td>{r['ecutwfc']:g}/{r['ecutrho']:g}, {r['kmesh']}</td></tr>"
+            f"<td>{', '.join(f'{x:.4f}' for x in lengths)}</td><td>{r['rms_residual_mev']:.3f}</td><td>{r['max_pressure_gap_gpa']}</td><td>{r['ecutwfc']:g}/{r['ecutrho']:g}, {r['kmesh']}, {r['occupations']}</td></tr>"
         )
     html.append("</table>")
     if failed:

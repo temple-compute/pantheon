@@ -6,8 +6,8 @@ name: QE Equation of State
 
 # --- reusable blocks -------------------------------------------------------
 # Every task runs on one managed node that Temple Compute OS provisions for
-# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) runs two
-# volumes at once with 2 MPI ranks each.
+# the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
+# 16 GiB) runs two volumes at once, one MPI rank each, one per physical core.
 # To run on this machine instead, set `node` to `{kind: local}`; for a
 # remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
 targets:
@@ -28,7 +28,7 @@ _qe: &qe
 artifacts:
   - id: structures
     name: Structures
-    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 64 atoms each, near their equilibrium; CIF files are reduced to the primitive cell.
+    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 64 atoms each, near their equilibrium; a <name>.json next to a file sets its own occupations, smearing and degauss; CIF files are reduced to the primitive cell.
     kind: folder
     path: examples/structures/
 
@@ -54,7 +54,7 @@ artifacts:
   - &dual
     id: dual
     name: ecutrho / ecutwfc
-    description: "`auto` is 8 when any pseudopotential is ultrasoft or PAW and 4 when all are norm-conserving."
+    description: "`auto` takes the largest SSSP ecutrho/ecutwfc ratio of the structure's elements: 8 for most ultrasoft and PAW files, 12 for Fe and Mn, 4 for norm-conserving."
     kind: string
     path: params/dual.txt
     value: auto
@@ -105,7 +105,7 @@ artifacts:
   - &occupations
     id: occupations
     name: Occupations
-    description: Smearing for metals and small-gap systems; fixed for insulators (every structure in the folder).
+    description: Smearing for metals and small-gap systems, fixed for insulators; a <name>.json next to a structure overrides it.
     kind: choice
     path: params/occupations.json
     value: smearing
@@ -185,7 +185,7 @@ tasks:
     outputs:
       - {id: runs, name: Volume runs, kind: folder, path: runs/}
     resources:
-      cpus: 2
+      cpus: 1
       memory_gb: 6
       walltime: "01:00:00"
     executor: *qe

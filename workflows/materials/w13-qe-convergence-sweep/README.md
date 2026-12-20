@@ -8,7 +8,7 @@ The cheapest plane-wave cutoff and k-point mesh that meet your energy, force and
 
 ## Overview
 
-Give a folder of periodic structures. The workflow downloads the SSSP 1.3.0 PBE pseudopotentials they need from the Materials Cloud Archive, then runs Quantum ESPRESSO 7.6 (`pw.x`, conda-forge MPICH build) SCF calculations with forces and stress in parallel: one per `ecutwfc` value (with `ecutrho` at 8 × for ultrasoft and PAW potentials, 4 × for norm-conserving ones) and one per k-point mesh. Each point is compared with the densest setting, and the cheapest cutoff and mesh from which every denser setting stays within the thresholds are picked. The workflow has 4 tasks.
+Give a folder of periodic structures. The workflow downloads the SSSP 1.3.0 PBE pseudopotentials they need from the Materials Cloud Archive, then runs Quantum ESPRESSO 7.6 (`pw.x`, conda-forge MPICH build) SCF calculations with forces and stress in parallel: one per `ecutwfc` value and one per k-point mesh. The cutoffs are set relative to each structure's SSSP value (by default 0.6 to 2 times the largest SSSP cutoff of its elements), and `ecutrho` uses the largest SSSP density-to-wavefunction ratio of its elements: 8 for most ultrasoft and PAW files, 12 for Fe and Mn, 4 for norm-conserving. Each point is compared with the densest setting, and the cheapest cutoff and mesh from which every denser setting stays within the thresholds are picked. The workflow has 4 tasks.
 
 ## Pipeline
 
@@ -21,8 +21,8 @@ report       errors against the densest setting, chosen cutoff and mesh, plots  
 
 ## Inputs / Outputs
 
-- `structures/`: CIF, POSCAR, extended XYZ or pw.x input (`.pwi`) files, up to 64 atoms each. CIF files are reduced to the primitive cell. The examples are silicon (diamond) and aluminium (fcc) at their experimental lattice constants.
-- `results/recommended.json`: per structure, the chosen `ecutwfc`/`ecutrho` and k-mesh, whether each converged inside the tested range, the reference settings and the SSSP recommended cutoffs.
+- `structures/`: CIF, POSCAR, extended XYZ or pw.x input (`.pwi`) files, up to 64 atoms each. CIF files are reduced to the primitive cell. An optional `<name>.json` next to a structure sets its own `occupations`, `smearing` and `degauss`. The examples are silicon (diamond, with `Si.json` setting fixed occupations) and aluminium (fcc) at their experimental lattice constants.
+- `results/recommended.json`: per structure, the chosen `ecutwfc`/`ecutrho` and k-mesh, whether each converged inside the tested range, the reference settings, the SSSP recommended cutoffs, the dual and occupations used, and a flag when the largest cutoff tested is below the SSSP value. Points missing an energy, forces or stress count as failed.
 - `results/summary.csv`: per point, the cutoffs, mesh, irreducible k-points, total energy, the energy (meV/atom), force (meV/Å) and stress (kbar) errors, pressure, SCF iterations and wall time.
 - `results/report.html` and `results/convergence.png`: the tables and the energy error against cutoff and mesh, with the threshold and the chosen value marked.
 - `ecut_runs/`, `k_runs/`: the `pw.x` input and output of every point.
@@ -32,16 +32,23 @@ report       errors against the densest setting, chosen cutoff and mesh, plots  
 | id | Default | Meaning |
 |---|---|---|
 | `library` | `efficiency` | SSSP 1.3.0 PBE library: `efficiency` or `precision` |
-| `ecutwfc` | `20 25 30 35 40 50 60 80` | Wavefunction cutoffs to test (Ry); the largest is the reference |
+| `ecutwfc` | `sssp*0.6 sssp*0.8 sssp sssp*1.2 sssp*1.4 sssp*1.7 sssp*2` | Wavefunction cutoffs to test: numbers in Ry, or `sssp*F` for F times the structure's SSSP cutoff; the largest is the reference |
 | `kspacing` | `0.5 0.4 0.3 0.25 0.2 0.15 0.12 0.1 0.08` | k-point spacings (1/Å, 2π included); the densest mesh is the reference |
 | `kspacing_for_ecut` | 0.2 | k-point spacing used during the cutoff sweep |
 | `ecut_for_k` | `sssp` | `ecutwfc` used during the k-point sweep; `sssp` takes the largest SSSP cutoff of the structure's elements |
-| `dual` | `auto` | `ecutrho / ecutwfc`; `auto` is 8 for ultrasoft or PAW, 4 for norm-conserving |
-| `occupations` | `smearing` | `smearing` for metals and small gaps, `fixed` for insulators |
+| `dual` | `auto` | `ecutrho / ecutwfc`; `auto` takes the largest SSSP ratio of the structure's elements (8, 12 for Fe and Mn, 4 for norm-conserving) |
+| `occupations` | `smearing` | `smearing` for metals and small gaps, `fixed` for insulators; a `<name>.json` overrides it per structure |
 | `smearing`, `degauss` | `mv`, 0.02 Ry | Smearing type and width |
 | `e_tol`, `f_tol`, `s_tol` | 1 meV/atom, 10 meV/Å, 1 kbar | Thresholds against the densest setting |
 
-On the examples, aluminium needs a 27 × 27 × 27 mesh for 1 meV/atom with 0.02 Ry cold smearing, and silicon converges at 9 × 9 × 9 with fixed occupations against 17 × 17 × 17 with smearing: smearing a semiconductor costs k-points.
+## Results on the examples
+
+| | SSSP ecutwfc | Chosen ecutwfc | Chosen k-mesh |
+|---|---|---|---|
+| Al, cold smearing 0.02 Ry | 30 Ry | 30 Ry (0.73 meV/atom against 60 Ry) | 27 × 27 × 27 (0.07 meV/atom against 34 × 34 × 34) |
+| Si, fixed occupations | 30 Ry | 42 Ry (0.63 meV/atom; 30 Ry gives 1.6) | 9 × 9 × 9 (0.83 meV/atom against 26 × 26 × 26) |
+
+The metal needs a dense mesh: aluminium is still 8 meV/atom off at 14 × 14 × 14 and reaches 1 meV/atom at 23 × 23 × 23. Silicon needs a cutoff above its SSSP value for a 1 meV/atom total energy. The whole run takes about 4 minutes on one 2-core node (m7i.xlarge, one MPI rank per physical core, two points at a time).
 
 ## References
 

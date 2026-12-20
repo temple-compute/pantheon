@@ -41,6 +41,37 @@ def numbers(text: str) -> list[float]:
     return [float(t) for t in re.split(r"[\s,;]+", text.strip()) if t]
 
 
+def ecut_tokens(text: str) -> list[str]:
+    """Cutoff list entries: a number in Ry, `sssp`, or `sssp*F` (F times the structure's SSSP cutoff)."""
+    tokens = [t for t in re.split(r"[\s,;]+", text.strip().lower()) if t]
+    for t in tokens:
+        if not re.fullmatch(r"\d+(\.\d+)?|sssp(\*\d+(\.\d+)?)?", t):
+            sys.exit(f"ecutwfc entry {t!r}: give a number, sssp or sssp*F")
+    return tokens
+
+
+def ecut_value(token: str, sssp_wfc: float) -> float:
+    if token.startswith("sssp"):
+        factor = float(token.split("*", 1)[1]) if "*" in token else 1.0
+        return round(sssp_wfc * factor, 1)
+    return float(token)
+
+
+OVERRIDE_KEYS = {"occupations", "smearing", "degauss"}
+
+
+def overrides(path: Path) -> dict:
+    """Optional <name>.json next to a structure: its own occupations, smearing and degauss."""
+    side = path.with_suffix(".json")
+    if not side.exists():
+        return {}
+    data = json.loads(side.read_text())
+    bad = set(data) - OVERRIDE_KEYS
+    if bad or data.get("occupations", "smearing") not in ("smearing", "fixed"):
+        sys.exit(f"{side.name}: only occupations (smearing or fixed), smearing and degauss are allowed")
+    return data
+
+
 def fetch(path: str) -> bytes:
     """Download a file of the SSSP record, trying the archive and then its failover copy."""
     errors = []
@@ -93,19 +124,20 @@ def kmesh(cell, spacing: float) -> list[int]:
 
 
 def setup(a: argparse.Namespace) -> None:
-    files = sorted(p for p in Path(a.structures).iterdir() if p.is_file() and not p.name.startswith("."))
+    # <name>.json files are per-structure settings, not structures.
+    files = sorted(p for p in Path(a.structures).iterdir() if p.is_file() and not p.name.startswith(".") and p.suffix.lower() != ".json")
     if not files:
-        sys.exit("the structures folder is empty")
-    ecuts = sorted(set(numbers(a.ecutwfc)))
+        sys.exit("the structures folder has no structure files")
+    ecut_list = ecut_tokens(a.ecutwfc)
     spacings = sorted(set(numbers(a.kspacing)), reverse=True)
-    if not 2 <= len(ecuts) <= MAX_POINTS or min(ecuts) < 10:
-        sys.exit(f"give 2-{MAX_POINTS} ecutwfc values of at least 10 Ry")
+    if not 2 <= len(set(ecut_list)) <= MAX_POINTS:
+        sys.exit(f"give 2-{MAX_POINTS} ecutwfc values")
     if not 2 <= len(spacings) <= MAX_POINTS or min(spacings) <= 0.02:
         sys.exit(f"give 2-{MAX_POINTS} k-point spacings above 0.02 1/A")
     if a.kspacing_for_ecut <= 0.02:
         sys.exit("the k-point spacing of the cutoff sweep must be above 0.02 1/A")
 
-    structures = {}
+    structures, structure_files = {}, {}
     for f in files:
         atoms = read_structure(f)
         if not atoms.pbc.all() or atoms.cell.volume < 1:
@@ -116,6 +148,7 @@ def setup(a: argparse.Namespace) -> None:
         if name in structures:
             sys.exit(f"two structures named {name}")
         structures[name] = atoms
+        structure_files[name] = f
 
     library = f"SSSP_{SSSP_VERSION}_PBE_{a.library}"
     table = json.loads(fetch(f"{library}.json"))
@@ -147,32 +180,31 @@ def setup(a: argparse.Namespace) -> None:
     summary = {
         "library": library,
         "library_url": f"{SSSP_MIRRORS[0]}/{library}.tar.gz/content",
-        "occupations": a.occupations,
-        "smearing": a.smearing,
-        "degauss": a.degauss,
         "thresholds": {"energy_mev_atom": a.e_tol, "force_mev_a": a.f_tol, "stress_kbar": a.s_tol},
         "structures": {},
     }
     for name, atoms in structures.items():
         els = sorted(set(atoms.get_chemical_symbols()))
-        hard = any(kinds[e] in ("US", "PAW") for e in els)
-        dual = float(a.dual) if a.dual != "auto" else (8.0 if hard else 4.0)
         sssp_wfc = max(table[e]["cutoff_wfc"] for e in els)
         sssp_rho = max(table[e]["cutoff_rho"] for e in els)
+        # auto: the largest SSSP ratio of the structure's elements (8 for most US/PAW, 12 for Fe and Mn, 4 for NC).
+        dual = max(4.0, float(a.dual) if a.dual != "auto" else max(table[e]["cutoff_rho"] / table[e]["cutoff_wfc"] for e in els))
+        ecuts = sorted({ecut_value(t, sssp_wfc) for t in ecut_list})
+        if min(ecuts) < 10:
+            sys.exit(f"{name}: ecutwfc values must be at least 10 Ry")
         ecut_for_k = sssp_wfc if a.ecut_for_k == "sssp" else float(a.ecut_for_k)
+        occ = {"occupations": a.occupations, "smearing": a.smearing, "degauss": a.degauss, **overrides(structure_files[name])}
         base = {
             "structure": name,
             "symbols": atoms.get_chemical_symbols(),
             "cell": atoms.cell.tolist(),
             "positions": atoms.positions.tolist(),
             "species": {e: {"upf": table[e]["filename"], "mass": float(atoms[atoms.get_chemical_symbols().index(e)].mass)} for e in els},
-            "occupations": a.occupations,
-            "smearing": a.smearing,
-            "degauss": a.degauss,
+            **occ,
         }
         k_fixed = kmesh(atoms.cell, a.kspacing_for_ecut)
         for ec in ecuts:
-            point = {**base, "sweep": "ecut", "ecutwfc": ec, "ecutrho": ec * max(dual, 4.0), "kmesh": k_fixed}
+            point = {**base, "sweep": "ecut", "ecutwfc": ec, "ecutrho": ec * dual, "kmesh": k_fixed}
             (out["ecut"] / f"{name}__ecut_{ec:g}.json").write_text(json.dumps(point))
         meshes = []
         for sp in spacings:
@@ -180,20 +212,23 @@ def setup(a: argparse.Namespace) -> None:
             if mesh not in [m for m, _ in meshes]:
                 meshes.append((mesh, sp))
         for mesh, sp in meshes:
-            point = {**base, "sweep": "k", "kspacing": sp, "ecutwfc": ecut_for_k, "ecutrho": ecut_for_k * max(dual, 4.0), "kmesh": mesh}
+            point = {**base, "sweep": "k", "kspacing": sp, "ecutwfc": ecut_for_k, "ecutrho": ecut_for_k * dual, "kmesh": mesh}
             (out["k"] / f"{name}__k_{'x'.join(map(str, mesh))}.json").write_text(json.dumps(point))
         summary["structures"][name] = {
-            "file": next(f.name for f in files if re.sub(r"[^A-Za-z0-9_.-]", "_", f.stem) == name),
+            "file": structure_files[name].name,
+            **occ,
             "formula": atoms.get_chemical_formula(),
             "natoms": len(atoms),
             "pseudos": {e: {"file": table[e]["filename"], "type": kinds[e]} for e in els},
-            "dual": max(dual, 4.0),
+            "dual": dual,
             "sssp_cutoff_wfc": sssp_wfc,
             "sssp_cutoff_rho": sssp_rho,
+            "ecutwfc_values": ecuts,
+            "reference_below_sssp": max(ecuts) < sssp_wfc,
             "ecut_sweep_kmesh": k_fixed,
             "k_sweep_ecutwfc": ecut_for_k,
         }
-        print(f"{name}: {atoms.get_chemical_formula()}, {len(ecuts)} cutoffs at k {k_fixed}, {len(meshes)} meshes at {ecut_for_k:g} Ry, dual {dual:g}")
+        print(f"{name}: {atoms.get_chemical_formula()}, cutoffs {ecuts} Ry at k {k_fixed}, {len(meshes)} meshes at {ecut_for_k:g} Ry, dual {dual:g}, {occ['occupations']}")
     Path(a.out_setup).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out_setup).write_text(json.dumps(summary, indent=2))
 
@@ -209,6 +244,7 @@ def pw_input(p: dict, pseudo_dir: Path, outdir: Path) -> str:
         f"  pseudo_dir = '{pseudo_dir}'",
         "  tprnfor = .true.",
         "  tstress = .true.",
+        "  disk_io = 'nowf'",
         "/",
         "&SYSTEM",
         "  ibrav = 0",
@@ -328,11 +364,11 @@ def report(a: argparse.Namespace) -> None:
     if not points:
         sys.exit("no finished points")
 
-    failed = sorted(
-        f"{p['structure']} {p['sweep']} ecutwfc={p['ecutwfc']:g} k={'x'.join(map(str, p['kmesh']))}"
-        for p in points
-        if not p.get("converged") or "energy_ry" not in p
-    )
+    def complete(p: dict) -> bool:
+        # A point without energy, forces or stress cannot be compared: count it as failed, never as zero error.
+        return bool(p.get("converged")) and all(k in p for k in ("energy_ry", "forces_ev_a", "stress_kbar"))
+
+    failed = sorted(f"{p['structure']} {p['sweep']} ecutwfc={p['ecutwfc']:g} k={'x'.join(map(str, p['kmesh']))}" for p in points if not complete(p))
     rows_out, picks = [], {}
     names = list(setup_info["structures"])
     fig, axes = plt.subplots(len(names), 2, figsize=(10, 3.4 * len(names)), squeeze=False)
@@ -344,9 +380,14 @@ def report(a: argparse.Namespace) -> None:
             "pseudos": info["pseudos"],
             "sssp_cutoff_wfc": info["sssp_cutoff_wfc"],
             "sssp_cutoff_rho": info["sssp_cutoff_rho"],
+            "dual": info["dual"],
+            "reference_below_sssp": info["reference_below_sssp"],
+            "occupations": info["occupations"],
+            "smearing": info["smearing"],
+            "degauss_ry": info["degauss"],
         }
         for j, sweep in enumerate(("ecut", "k")):
-            pts = [p for p in points if p["structure"] == name and p["sweep"] == sweep and "energy_ry" in p and p["converged"]]
+            pts = [p for p in points if p["structure"] == name and p["sweep"] == sweep and complete(p)]
             pts.sort(key=lambda p: p["ecutwfc"] if sweep == "ecut" else math.prod(p["kmesh"]))
             ax = axes[i][j]
             if len(pts) < 2:
@@ -366,8 +407,8 @@ def report(a: argparse.Namespace) -> None:
                     "irreducible_k": p.get("nks"),
                     "energy_ry": p["energy_ry"],
                     "energy_err_mev_atom": abs(p["energy_ry"] - ref["energy_ry"]) * RY_EV * 1000 / p["natoms"],
-                    "force_err_mev_a": 1000 * max_force_diff(p.get("forces_ev_a", []), ref.get("forces_ev_a", [])),
-                    "stress_err_kbar": max_stress_diff(p.get("stress_kbar", [[0] * 3] * 3), ref.get("stress_kbar", [[0] * 3] * 3)),
+                    "force_err_mev_a": 1000 * max_force_diff(p["forces_ev_a"], ref["forces_ev_a"]),
+                    "stress_err_kbar": max_stress_diff(p["stress_kbar"], ref["stress_kbar"]),
                     "pressure_kbar": p.get("pressure_kbar"),
                     "scf_iterations": p.get("scf_iterations"),
                     "seconds": p["seconds"],
@@ -415,9 +456,6 @@ def report(a: argparse.Namespace) -> None:
     result = {
         "failed_points": failed,
         "library": setup_info["library"],
-        "occupations": setup_info["occupations"],
-        "smearing": setup_info["smearing"],
-        "degauss_ry": setup_info["degauss"],
         "thresholds": th,
         "structures": picks,
     }
@@ -432,7 +470,6 @@ def report(a: argparse.Namespace) -> None:
         "td,th{border:1px solid #ccc;padding:3px 7px;text-align:right}tr.c{background:#e6ffed}th{background:#f4f4f4}</style>",
         "<h1>Quantum ESPRESSO convergence sweep</h1>",
         f"<p>Pseudopotentials: {setup_info['library']} (Materials Cloud Archive). "
-        + ("Fixed occupations. " if setup_info["occupations"] == "fixed" else f"Smearing {setup_info['smearing']}, degauss {setup_info['degauss']} Ry. ")
         + f"Thresholds against the densest setting: {th['energy_mev_atom']} meV/atom, {th['force_mev_a']} meV/Å, {th['stress_kbar']} kbar.</p>",
     ]
     if failed:
@@ -440,6 +477,10 @@ def report(a: argparse.Namespace) -> None:
     for name, pk in picks.items():
         e, k = pk.get("ecut"), pk.get("k")
         html.append(f"<h2>{name} ({pk['formula']}, {pk['natoms']} atoms)</h2><ul>")
+        occ_text = "fixed occupations" if pk["occupations"] == "fixed" else f"smearing {pk['smearing']}, degauss {pk['degauss_ry']} Ry"
+        html.append(f"<li>{occ_text}; ecutrho = {pk['dual']:g} × ecutwfc</li>")
+        if pk["reference_below_sssp"]:
+            html.append(f"<li><b>The largest cutoff tested is below the SSSP value ({pk['sssp_cutoff_wfc']:g} Ry): the reference is not converged. Extend the list.</b></li>")
         if e:
             flag = "" if e["converged_within_range"] else " <b>(not converged below the largest value: extend the list)</b>"
             html.append(

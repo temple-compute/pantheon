@@ -6,8 +6,8 @@ name: QE Convergence Sweep
 
 # --- reusable blocks -------------------------------------------------------
 # Every task runs on one managed node that Temple Compute OS provisions for
-# the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) runs two SCF
-# points at once with 2 MPI ranks each.
+# the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
+# 16 GiB) runs two SCF points at once, one MPI rank each, one per physical core.
 # To run on this machine instead, set `node` to `{kind: local}`; for a
 # remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
 targets:
@@ -28,7 +28,7 @@ _qe: &qe
 artifacts:
   - id: structures
     name: Structures
-    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 64 atoms each; CIF files are reduced to the primitive cell.
+    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 64 atoms each; a <name>.json next to a file sets its own occupations, smearing and degauss; CIF files are reduced to the primitive cell.
     kind: folder
     path: examples/structures/
 
@@ -45,10 +45,10 @@ artifacts:
   - &ecutwfc
     id: ecutwfc
     name: ecutwfc values (Ry)
-    description: Wavefunction cutoffs to test, separated by spaces or commas; the largest is the reference.
+    description: "Wavefunction cutoffs to test, separated by spaces or commas: numbers in Ry, or `sssp*F` for F times the largest SSSP cutoff of the structure's elements. The largest is the reference; keep it above the SSSP value."
     kind: string
     path: params/ecutwfc.txt
-    value: 20 25 30 35 40 50 60 80
+    value: sssp*0.6 sssp*0.8 sssp sssp*1.2 sssp*1.4 sssp*1.7 sssp*2
     max_length: 200
 
   - &kspacing
@@ -82,7 +82,7 @@ artifacts:
   - &dual
     id: dual
     name: ecutrho / ecutwfc
-    description: "`auto` is 8 when any pseudopotential is ultrasoft or PAW and 4 when all are norm-conserving."
+    description: "`auto` takes the largest SSSP ecutrho/ecutwfc ratio of the structure's elements: 8 for most ultrasoft and PAW files, 12 for Fe and Mn, 4 for norm-conserving."
     kind: string
     path: params/dual.txt
     value: auto
@@ -91,7 +91,7 @@ artifacts:
   - &occupations
     id: occupations
     name: Occupations
-    description: Smearing for metals and small-gap systems; fixed for insulators (every structure in the folder).
+    description: Smearing for metals and small-gap systems, fixed for insulators; a <name>.json next to a structure overrides it.
     kind: choice
     path: params/occupations.json
     value: smearing
@@ -205,7 +205,7 @@ tasks:
     outputs:
       - {id: ecut_runs, name: Cutoff runs, kind: folder, path: ecut_runs/}
     resources:
-      cpus: 2
+      cpus: 1
       memory_gb: 3
       walltime: "01:00:00"
     executor: *qe
@@ -230,7 +230,7 @@ tasks:
     outputs:
       - {id: k_runs, name: k-mesh runs, kind: folder, path: k_runs/}
     resources:
-      cpus: 2
+      cpus: 1
       memory_gb: 3
       walltime: "01:00:00"
     executor: *qe

@@ -20,7 +20,7 @@ report    Birch-Murnaghan fit, stress check, plots                              
 
 ## Inputs / Outputs
 
-- `structures/`: CIF, POSCAR, extended XYZ or pw.x input (`.pwi`) files, up to 64 atoms each, near their equilibrium volume. CIF files are reduced to the primitive cell. The examples are silicon (diamond) and aluminium (fcc) at their experimental lattice constants.
+- `structures/`: CIF, POSCAR, extended XYZ or pw.x input (`.pwi`) files, up to 64 atoms each, near their equilibrium volume. CIF files are reduced to the primitive cell. An optional `<name>.json` next to a structure sets its own `occupations`, `smearing` and `degauss`. The examples are silicon (diamond, with `Si.json` setting fixed occupations) and aluminium (fcc) at their experimental lattice constants.
 - `results/eos.json`: per structure, V0 (Å³/atom), E0 (eV/atom), B0 (GPa), B0', the fit residual, whether V0 lies inside the volume range, the largest stress-versus-fit pressure gap, the primitive cell lengths at V0 and, for CIF input, the conventional lengths at V0.
 - `results/summary.csv`: per volume, the volume and energy per atom, pressure, SCF iterations and wall time.
 - `results/report.html` and `results/eos.png`: E(V) with the fit, and the `pw.x` pressure against −dE/dV of the fit.
@@ -32,12 +32,12 @@ report    Birch-Murnaghan fit, stress check, plots                              
 |---|---|---|
 | `library` | `efficiency` | SSSP 1.3.0 PBE library: `efficiency` or `precision` |
 | `ecutwfc` | `sssp*2` | Wavefunction cutoff (Ry): a number, or `sssp*F` for F times the largest SSSP cutoff of the structure's elements |
-| `dual` | `auto` | `ecutrho / ecutwfc`; `auto` is 8 for ultrasoft or PAW, 4 for norm-conserving |
+| `dual` | `auto` | `ecutrho / ecutwfc`; `auto` takes the largest SSSP ratio of the structure's elements (8, 12 for Fe and Mn, 4 for norm-conserving) |
 | `kspacing` | 0.1 | k-point spacing (1/Å, 2π included) for the input cell; every volume uses the same mesh |
 | `points` | 7 | Number of volumes (5 to 15) |
 | `volume_range` | 0.06 | Volumes from (1 − range) to (1 + range) times the input volume |
 | `calculation` | `scf` | `scf`, or `relax` to relax the atoms at each fixed cell |
-| `occupations` | `smearing` | `smearing` for metals and small gaps, `fixed` for insulators |
+| `occupations` | `smearing` | `smearing` for metals and small gaps, `fixed` for insulators; a `<name>.json` overrides it per structure |
 | `smearing`, `degauss` | `mv`, 0.02 Ry | Smearing type and width |
 
 At a fixed cutoff the plane-wave basis changes with the volume, so equations of state need more than the SSSP cutoff: the default doubles it. For cells whose shape or internal coordinates change under strain, set `calculation` to `relax`; the cell shape (`c/a`) stays that of the input.
@@ -46,13 +46,12 @@ At a fixed cutoff the plane-wave basis changes with the volume, so equations of 
 
 | | V0 (Å³/atom) | B0 (GPa) | B0' | Lattice constant at V0 (Å) |
 |---|---|---|---|---|
-| Al, cold smearing | 16.473 | 78.1 | 4.67 | 4.039 |
+| Al, cold smearing 0.02 Ry, 27 × 27 × 27 | 16.473 | 78.1 | 4.67 | 4.039 |
 | Al, all-electron PBE reference | 16.480 | 78.1 | | |
-| Si, fixed occupations | 20.453 | 88.8 | 4.26 | 5.470 |
-| Si, cold smearing (6 of 7 volumes) | 20.555 | 91.5 | 4.40 | 5.479 |
+| Si, fixed occupations, 21 × 21 × 21 | 20.453 | 88.8 | 4.26 | 5.470 |
 | Si, all-electron PBE reference | 20.453 | 88.5 | 4.31 | |
 
-The references are the WIEN2k all-electron PBE equations of state of the Delta test (Lejaeghere et al. 2016). With fixed occupations silicon matches the all-electron volume to 0.01 % and the bulk modulus to 0.3 %, with a 0.007 GPa gap between the `pw.x` stress and the fit. Run insulators with `occupations = fixed`: cold smearing moves silicon's V0 by 0.5 %, and at one volume it put the Fermi level inside the gap, where `pw.x` cannot pin it, so that SCF stalled. Aluminium, a metal, matches its reference with the default smearing. Both example runs finish in 5 to 12 minutes on one 4-vCPU node.
+The references are the WIEN2k all-electron PBE equations of state of the Delta test (Lejaeghere et al. 2016). Silicon matches the all-electron volume to 0.01 % and the bulk modulus to 0.3 %; aluminium matches to 0.05 % and 0.1 %. The `pw.x` stress and the fit agree to 0.01 GPa for both. The whole run takes about 6 minutes on one 2-core node (m7i.xlarge, one MPI rank per physical core, two volumes at a time).
 
 ## References
 
