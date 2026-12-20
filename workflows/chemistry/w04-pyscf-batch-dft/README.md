@@ -28,7 +28,7 @@ summary_gpu  one row per molecule                                               
 
 ## Results on the samples
 
-- With the defaults, the six molecules ran in 8 min 43 s on the CPU node, for 0.03 tokens. B3LYP-D3(BJ)/def2-TZVPD dipoles against experiment ([NIST CCCBDB](https://cccbdb.nist.gov/)): water 1.858 D against 1.857 D measured; formaldehyde 2.402 D (2.332 D) and carbon monoxide 0.090 D (0.112 D).
+- With the defaults, the seven sample molecules ran in 5 min 28 s on the CPU node, for 0.02 tokens. B3LYP-D3(BJ)/def2-TZVPD dipoles against experiment ([NIST CCCBDB](https://cccbdb.nist.gov/)): water 1.858 D against 1.857 D measured; formaldehyde 2.402 D (2.332 D) and carbon monoxide 0.090 D (0.112 D).
 - CPU against L4 at B3LYP-D3(BJ)/def2-TZVP: energies agree within 2e-10 Eh, with the same SCF cycles. Ferrocene's SCF took 14 s on the L4 against 148 s on 4 vCPU. The small molecules ran no faster on the GPU, and the first one pays about 15 s of CUDA start-up.
 
 ## Parameters
