@@ -1,0 +1,1 @@
+{"kspacing": 0, "basis_set": {"Mg": "DZVP-MOLOPT-SR-GTH-q10", "O": "DZVP-MOLOPT-SR-GTH-q6"}, "potential": {"Mg": "GTH-PBE-q10", "O": "GTH-PBE-q6"}}

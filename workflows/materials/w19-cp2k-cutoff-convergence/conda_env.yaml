@@ -1,0 +1,11 @@
+# CP2K 2026.2 from conda-forge (MPICH build: mpiexec runs as any user and
+# needs no hostfile on one node; CPU only), ASE for structure files.
+name: cp2k-cutoff-convergence
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - cp2k=2026.2=mpi_mpich_*_112
+  - ase=3.30.0
+  - numpy
+  - matplotlib-base
