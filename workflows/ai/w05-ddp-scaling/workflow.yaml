@@ -37,8 +37,8 @@ _small: &small
 # Two managed nodes that Temple Compute OS provisions for the run and removes
 # after it: c7i.4xlarge (16 vCPU, 32 GiB) for the CPU runs and g6.xlarge
 # (4 vCPU, 16 GiB, one NVIDIA L4 with 24 GB) for the GPU run and the report.
-# A Horus task runs on one machine, so no run here spans two nodes. To run on this
-# machine instead, set both to `{kind: local}`; for a remote host, to
+# Each managed target is one machine, so no run here spans two nodes. To run on
+# this machine instead, set both to `{kind: local}`; for a remote host, to
 # `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
 targets:
   cpu: {kind: terraform, instance_type: c7i.4xlarge}

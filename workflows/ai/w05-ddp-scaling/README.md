@@ -8,9 +8,18 @@ Train a model with PyTorch DDP through torchrun at 1, 2 and 4 processes, checkpo
 
 ## Overview
 
-Trains a small character-level Transformer (3.2M parameters) with [PyTorch](https://pytorch.org) 2.16 DistributedDataParallel, launched with `torchrun --standalone`. The scaling runs use the gloo backend at 1, 2 and 4 processes on one CPU node (c7i.4xlarge, 16 vCPU), one run at a time so each has the node to itself; one more run uses NCCL on one NVIDIA L4 GPU (g6.xlarge) with bf16 autocast. Every run trains half its steps, saves a DCP checkpoint, then resumes from it in a second torchrun launch and checks that the restored weights equal the saved ones. A Horus task runs on one machine, so no run here spans two nodes. The workflow has 4 tasks.
+Trains a small character-level Transformer (3.2M parameters) with [PyTorch](https://pytorch.org) 2.16 DistributedDataParallel, launched with `torchrun --standalone`. The scaling runs use the gloo backend at 1, 2 and 4 processes on one CPU node (c7i.4xlarge, 16 vCPU), one run at a time so each has the node to itself; one more run uses NCCL on one NVIDIA L4 GPU (g6.xlarge) with bf16 autocast. Every run trains half its steps, saves a DCP checkpoint, then resumes from it in a second torchrun launch and checks that the restored weights equal the saved ones. Each managed target is one machine, so no run here spans two nodes. The workflow has 4 tasks.
 
 With the defaults on the sample text (run of 20 December 2026), throughput went from 10,289 tokens/s at 1 process to 19,506 at 2 (1.90x, 95% efficiency) and 34,527 at 4 (3.36x, 84%); the L4 ran 210,840 tokens/s over NCCL 2.32.3 at 3.5% MFU (4.2 model TFLOP/s, 0.14 GB peak GPU memory; the model is too small to load the GPU), and every resume restored the weights exactly.
+
+| Processes | Backend | Tokens/s | Speedup | Efficiency | Step time | Loss at step 50 | Loss at step 100 | Task time |
+|---|---|---|---|---|---|---|---|---|
+| 1 | gloo, CPU | 10,289 | 1.00x | 100% | 199 ms | 2.52 | 2.44 | 36 s |
+| 2 | gloo, CPU | 19,506 | 1.90x | 95% | 210 ms | 2.49 | 2.40 | 31 s |
+| 4 | gloo, CPU | 34,527 | 3.36x | 84% | 237 ms | 2.48 | 2.35 | 34 s |
+| 1 | NCCL, L4, bf16 | 210,840 | | | 9.7 ms | 2.52 | 2.44 | 1 min 14 s |
+
+The whole run billed 0.10 tokens.
 
 ## Pipeline
 
