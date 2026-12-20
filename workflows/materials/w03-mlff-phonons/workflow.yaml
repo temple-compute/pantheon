@@ -29,6 +29,7 @@ _env: &env
     - "mace-torch==0.3.17"
     - "chgnet==0.4.2"
     - "matgl==4.0.3"
+    - "torch==2.15.0" # torch 2.16 removed torch.jit.script, which e3nn 0.4.4 (pinned by mace-torch 0.3.17) calls at import
 
 # One CPU node; 4 GB covers supercells up to about 100 atoms.
 _cpu: &cpu
