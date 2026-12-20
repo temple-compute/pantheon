@@ -1,0 +1,247 @@
+kind: horus_workflow
+name: QE Bands and DOS
+# Structures + SSSP pseudopotentials -> [map] per structure: pw.x scf ->
+# pw.x nscf on a denser mesh -> dos.x, projwfc.x -> pw.x bands along the
+# SeeK-path path -> bands.x -> band gaps, band and DOS/PDOS plots, CSV data.
+
+# --- reusable blocks -------------------------------------------------------
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
+# 16 GiB) runs two structures at once, one MPI rank each, one per physical
+# core. To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+# One conda env (Quantum ESPRESSO 7.6 MPICH build, ASE and SeeK-path from
+# conda-forge) shared by every task and map clone. environment_dir resolves
+# against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_qe: &qe
+  kind: conda_python_environment
+  conda: micromamba
+  environment_file: conda_env.yaml
+  environment_dir: "../../.horus_conda_env_w86"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+
+artifacts:
+  - id: structures
+    name: Structures
+    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 64 atoms in the primitive cell; a <name>.json next to a file sets its own occupations, smearing and degauss for the scf. Each cell is replaced by its SeeK-path standardised primitive cell.
+    kind: folder
+    path: examples/structures/
+
+  - &library
+    id: library
+    name: SSSP library
+    kind: choice
+    path: params/library.json
+    value: efficiency
+    options:
+      - {value: efficiency, label: SSSP 1.3.0 PBE efficiency}
+      - {value: precision, label: SSSP 1.3.0 PBE precision}
+
+  - &ecutwfc
+    id: ecutwfc
+    name: ecutwfc (Ry)
+    description: "A number, or `sssp*F`: F times the largest SSSP cutoff of the structure's elements."
+    kind: string
+    path: params/ecutwfc.txt
+    value: sssp
+    max_length: 10
+
+  - &dual
+    id: dual
+    name: ecutrho / ecutwfc
+    description: "`auto` takes the largest SSSP ecutrho/ecutwfc ratio of the structure's elements."
+    kind: string
+    path: params/dual.txt
+    value: auto
+    max_length: 10
+
+  - &kspacing
+    id: kspacing
+    name: scf k-point spacing (1/Å)
+    description: Largest distance between k-points of the scf mesh, 2π included.
+    kind: number
+    path: params/kspacing.json
+    value: 0.15
+    min: 0.05
+    max: 1
+    step: 0.01
+
+  - &nscf_kspacing
+    id: nscf_kspacing
+    name: DOS k-point spacing (1/Å)
+    description: Spacing of the denser nscf mesh used for the DOS, the PDOS and the Fermi level.
+    kind: number
+    path: params/nscf_kspacing.json
+    value: 0.08
+    min: 0.02
+    max: 0.5
+    step: 0.01
+
+  - &path_step
+    id: path_step
+    name: Path step (1/Å)
+    description: Distance between k-points along the band path.
+    kind: number
+    path: params/path_step.json
+    value: 0.025
+    min: 0.005
+    max: 0.2
+    step: 0.005
+
+  - &empty_bands
+    id: empty_bands
+    name: Empty bands
+    description: Bands computed above the occupied ones in the nscf and bands runs.
+    kind: number
+    path: params/empty_bands.json
+    value: 8
+    min: 4
+    max: 200
+    step: 1
+
+  - &occupations
+    id: occupations
+    name: scf occupations
+    description: Smearing for metals and small-gap systems, fixed for insulators; a <name>.json next to a structure overrides it. The nscf always uses optimized tetrahedra.
+    kind: choice
+    path: params/occupations.json
+    value: smearing
+    options:
+      - {value: smearing, label: Smearing}
+      - {value: fixed, label: Fixed (insulators)}
+
+  - &smearing
+    id: smearing
+    name: Smearing
+    kind: choice
+    path: params/smearing.json
+    value: mv
+    options:
+      - {value: mv, label: Marzari-Vanderbilt (cold)}
+      - {value: mp, label: Methfessel-Paxton}
+      - {value: gaussian, label: Gaussian}
+      - {value: fd, label: Fermi-Dirac}
+
+  - &degauss
+    id: degauss
+    name: degauss (Ry)
+    kind: number
+    path: params/degauss.json
+    value: 0.02
+    min: 0.001
+    max: 0.1
+    step: 0.001
+
+tasks:
+  - kind: horus_task
+    id: setup
+    name: Cells, paths and pseudopotentials
+    description: Standardises each structure with SeeK-path, builds its band path and meshes, and downloads the SSSP pseudopotentials it needs.
+    inputs:
+      - {id: structures, name: Structures, kind: folder, path: examples/structures/}
+      - *library
+      - *ecutwfc
+      - *dual
+      - *kspacing
+      - *nscf_kspacing
+      - *path_step
+      - *empty_bands
+      - *occupations
+      - *smearing
+      - *degauss
+    outputs:
+      - {id: pseudos, name: Pseudopotentials, kind: folder, path: pseudos/}
+      - {id: specs, name: Structure specs, kind: folder, path: specs/}
+      - {id: bands_setup, name: Bands setup, kind: file, path: results/setup.json}
+    executor: *qe
+    runtime:
+      kind: python_script
+      script: scripts/qe_bands.py
+      args: >-
+        setup --structures ${structures} --library ${library}
+        --ecutwfc ${ecutwfc} --dual ${dual} --kspacing ${kspacing}
+        --nscf-kspacing ${nscf_kspacing} --path-step ${path_step}
+        --empty-bands ${empty_bands} --occupations ${occupations}
+        --smearing ${smearing} --degauss ${degauss}
+        --out-pseudos ${pseudos} --out-specs ${specs} --out-setup ${bands_setup}
+    resources:
+      walltime: "00:10:00"  # measured 16 s; most of it is the conda env
+    target: {ref: node}
+
+  # One clone per file in specs/. ${runs} is the clone's own slot dir.
+  - kind: horus_map
+    id: chains
+    name: scf, nscf, DOS, PDOS and bands
+    description: pw.x scf, nscf on the dense mesh, dos.x, projwfc.x, pw.x bands along the path and bands.x, all in one outdir.
+    over:
+      input_id: specs_in
+      as: item
+    slot_names: item
+    on_item_failure: drop  # a structure that fails is listed in the report, the others still finish
+    max_concurrency: 2
+    inputs:
+      - {id: specs_in, name: Structure specs, kind: folder, path: specs/}
+      - {id: pseudos, name: Pseudopotentials, kind: folder, path: pseudos/}
+    outputs:
+      - {id: runs, name: Calculations, kind: folder, path: runs/}
+    resources:
+      cpus: 1
+      memory_gb: 6
+      walltime: "00:30:00"  # measured 5 min (Si) and 11 min (Al) per structure
+    executor: *qe
+    runtime:
+      kind: python_script
+      script: scripts/qe_bands.py
+      args: run --spec ${item} --pseudos ${pseudos} --np ${task.resources.cpus} --out ${runs}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: report
+    name: Gaps, plots and data
+    inputs:
+      - {id: runs_in, name: Calculations, kind: folder, path: runs/}
+      - {id: bands_setup, name: Bands setup, kind: file, path: results/setup.json}
+    outputs:
+      - {id: report, name: Bands report, kind: file, path: results/report.html}
+      - {id: gaps, name: Band gaps, kind: file, path: results/gaps.json}
+      - {id: plot, name: Bands and DOS plot, kind: file, path: results/bands_dos.png}
+      - {id: bands_csv, name: Band energies, kind: file, path: results/bands.csv}
+      - {id: dos_csv, name: Total DOS, kind: file, path: results/dos.csv}
+      - {id: pdos_csv, name: Projected DOS, kind: file, path: results/pdos.csv}
+    executor: *qe
+    runtime:
+      kind: python_script
+      script: scripts/qe_bands.py
+      args: >-
+        report --setup ${bands_setup} --runs ${runs_in}
+        --out-json ${gaps} --out-png ${plot} --out-bands-csv ${bands_csv}
+        --out-dos-csv ${dos_csv} --out-pdos-csv ${pdos_csv} --out-html ${report}
+    resources:
+      walltime: "00:10:00"  # measured 2 s
+    target: {ref: node}
+
+edges:
+  - {source: artifact-structures, source_output: structures, target: setup, target_input: structures}
+  - {source: artifact-library, source_output: library, target: setup, target_input: library}
+  - {source: artifact-ecutwfc, source_output: ecutwfc, target: setup, target_input: ecutwfc}
+  - {source: artifact-dual, source_output: dual, target: setup, target_input: dual}
+  - {source: artifact-kspacing, source_output: kspacing, target: setup, target_input: kspacing}
+  - {source: artifact-nscf_kspacing, source_output: nscf_kspacing, target: setup, target_input: nscf_kspacing}
+  - {source: artifact-path_step, source_output: path_step, target: setup, target_input: path_step}
+  - {source: artifact-empty_bands, source_output: empty_bands, target: setup, target_input: empty_bands}
+  - {source: artifact-occupations, source_output: occupations, target: setup, target_input: occupations}
+  - {source: artifact-smearing, source_output: smearing, target: setup, target_input: smearing}
+  - {source: artifact-degauss, source_output: degauss, target: setup, target_input: degauss}
+  - {source: setup, source_output: specs, target: chains, target_input: specs_in}
+  - {source: setup, source_output: pseudos, target: chains, target_input: pseudos}
+  - {source: chains, source_output: runs, target: report, target_input: runs_in}
+  - {source: setup, source_output: bands_setup, target: report, target_input: bands_setup}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results

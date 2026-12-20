@@ -149,6 +149,7 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-83 | [XPS Batch](workflows/materials/w15-xps-batch/README.md) | Binding-energy calibration, Shirley areas, atomic % and a figure for every region of every VAMAS file in a folder, with vamas |
 | W-84 | [Vibrational Spectra Batch](workflows/materials/w16-vibrational-spectra-batch/README.md) | CSV, arPLS baseline, peak table and figure for every Raman and IR file in a folder (WDF, SPA, SPC, OPUS, JCAMP-DX), with SpectroChemPy and pybaselines |
 | W-85 | [Thermal Analysis Batch](workflows/materials/w17-thermal-analysis-batch/README.md) | DSC onsets, peaks, enthalpies and Tg and TGA mass-loss steps for every NETZSCH, TA Instruments or text-export run in a folder, with pyngb |
+| W-86 | [QE Bands and DOS](workflows/materials/w18-qe-bands-dos/README.md) | Band structure along the SeeK-path path, total and projected DOS and the band gap with its k-points for every structure in a folder, with Quantum ESPRESSO 7.6, SSSP and SeeK-path |
 | W-87 | [CP2K Cutoff Convergence](workflows/materials/w19-cp2k-cutoff-convergence/README.md) | The cheapest CUTOFF and REL_CUTOFF for every structure in a folder with CP2K 2026.2: one Quickstep single point with forces per value as maps, energy and force errors against the densest setting, and the multigrid counts |
 
 ### Engineering
