@@ -56,6 +56,7 @@
  "workflows/materials/w06-mlff-mpmorph": {"text": ["W-65 · MATERIALS", "MPMorph Amorphous", "Structures", "atomate2 · MACE · Packmol"], "photo": "photo-1483521359264-7b4d6d71b123"},
  "workflows/materials/w07-mlff-approxneb": {"text": ["W-66 · MATERIALS", "ApproxNEB", "Ion Migration", "atomate2 · MACE · emmet"], "photo": "photo-1619641805634-b867f535071c"},
  "workflows/materials/w08-mlff-relax-screen": {"text": ["W-67 · MATERIALS", "Relax and", "Stability Screen", "atomate2 · MACE · pymatgen"], "photo": "photo-1763926025477-423847028860"},
+ "workflows/materials/w09-lammps-eam-temperature-sweep": {"text": ["W-76 · MATERIALS", "LAMMPS EAM", "Temperature Sweep", "LAMMPS · EAM · NPT"], "photo": "photo-1791863198784-4216ea694b73"},
  "workflows/nf-core-ports/w01-demo": {"text": ["W-48 · NF-CORE", "nf-core/demo", "Read QC", "FastQC · seqtk · MultiQC"], "logo": "nf-core", "photo": "photo-1606206591513-adbfbdd7a177"},
  "workflows/nf-core-ports/w02-rnaseq": {"text": ["W-49 · NF-CORE", "nf-core/rnaseq", "RNA-seq", "STAR · Salmon · RSeQC · MultiQC"], "logo": "nf-core", "photo": "photo-1633167606207-d840b5070fc2", "rotate": 90},
  "workflows/nf-core-ports/w03-sarek": {"text": ["W-50 · NF-CORE", "nf-core/sarek", "Germline variants", "BWA · GATK · Strelka · MultiQC"], "logo": "nf-core", "photo": "photo-1702802120585-7b682d4e73de"},

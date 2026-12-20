@@ -139,6 +139,7 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-65 | [MPMorph Amorphous Structures](workflows/materials/w06-mlff-mpmorph/README.md) | Build amorphous or liquid structures from a composition: MD per volume in parallel, equilibrium density, production MD and quench |
 | W-66 | [ApproxNEB Ion Migration](workflows/materials/w07-mlff-approxneb/README.md) | Migration barriers for a working ion in a host lattice with ApproxNEB, every image relaxed in parallel with an ML potential |
 | W-67 | [Relax and Stability Screen](workflows/materials/w08-mlff-relax-screen/README.md) | Relax a structure library in parallel with an ML potential and rank it by energy above the convex hull |
+| W-76 | [LAMMPS EAM Temperature Sweep](workflows/materials/w09-lammps-eam-temperature-sweep/README.md) | Heating, cooling and solid-liquid coexistence NPT runs with LAMMPS at every temperature in parallel: melting point bracket, thermal expansion, heat capacity and diffusion from an EAM potential |
 
 ### AI
 

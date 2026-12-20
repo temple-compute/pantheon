@@ -1,0 +1,10 @@
+{
+  "potential_url": "https://www.ctcms.nist.gov/potentials/Download/2001--Mishin-Y-Mehl-M-J-Papaconstantopoulos-D-A-et-al--Cu-1/2/Cu01.eam.alloy",
+  "element": "Cu",
+  "temperatures": "300 600 900 1100 1200 1250 1300 1350 1400 1500 1700",
+  "cells": 8,
+  "melt_K": 2500,
+  "pressure_bar": 0,
+  "steps_eq": 10000,
+  "steps_prod": 20000
+}
