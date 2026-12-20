@@ -35,6 +35,7 @@ SSSP_MIRRORS = (
     "https://materialscloud-archive-failover.cineca.it/api/records/rcyfm-68h65/files",
 )
 SSSP_VERSION = "1.3.0"
+MAX_ATOMS, MAX_ELECTRONS = 10, 52  # primitive cell, valence (SSSP)
 OVERRIDE_KEYS = {"occupations", "smearing", "degauss"}
 LABELS = {"GAMMA": "Γ", "SIGMA": "Σ", "DELTA": "Δ", "LAMBDA": "Λ"}
 
@@ -116,8 +117,10 @@ def setup(a: argparse.Namespace) -> None:
             continue
         prim = Atoms(numbers=sp["primitive_types"], cell=sp["primitive_lattice"], scaled_positions=sp["primitive_positions"], pbc=True)
         prim.wrap()
-        if len(prim) > 64:
-            skipped[f.name] = f"{len(prim)} atoms in the primitive cell; this flow takes up to 64"
+        # Sized from measured chains on the node: ZnO (4 atoms, 52 electrons)
+        # and Al2O3 (10 atoms, 48 electrons) take 27 min each, two at a time.
+        if len(prim) > MAX_ATOMS:
+            skipped[f.name] = f"{len(prim)} atoms in the primitive cell; this flow takes up to {MAX_ATOMS}"
             continue
         if name in structures:
             sys.exit(f"two structures named {name}")
@@ -155,6 +158,9 @@ def setup(a: argparse.Namespace) -> None:
         ecut = ecut_value(a.ecutwfc, max(table[e]["cutoff_wfc"] for e in els))
         occ = {"occupations": a.occupations, "smearing": a.smearing, "degauss": a.degauss, **overrides(f)}
         nelec = sum(zval[s] for s in prim.get_chemical_symbols())
+        if nelec > MAX_ELECTRONS:
+            skipped[f.name] = f"{nelec:g} valence electrons in the primitive cell; this flow takes up to {MAX_ELECTRONS}"
+            continue
         nocc = math.ceil(nelec / 2 - 1e-6)
         labels = [LABELS.get(lab, lab) if lab else "" for lab in sp["explicit_kpoints_labels"]]
         spec = {
@@ -187,6 +193,8 @@ def setup(a: argparse.Namespace) -> None:
             "path_points": len(spec["path_x"]),
         }
         print(f"{name}: {spec['formula']} {spec['spacegroup']}, {ecut:g}/{ecut * dual:g} Ry, scf k {spec['kmesh_scf']}, nscf k {spec['kmesh_nscf']}, nbnd {spec['nbnd']}, {len(spec['path_x'])} path points, {occ['occupations']}")
+    if not summary["structures"]:
+        sys.exit(f"no structure fits this flow: {skipped}")
     Path(a.out_setup).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out_setup).write_text(json.dumps(summary, indent=2))
 
@@ -403,6 +411,17 @@ def report(a: argparse.Namespace) -> None:
         spec = json.loads((folder / "spec.json").read_text())
         nscf = read_xml(folder / "nscf.xml")
         path_e = read_bands_dat(folder / "bands.dat")
+        # An unconverged Davidson step can leave a spurious eigenvalue far below
+        # the lowest band (seen at -172 eV in Al2O3); it would shift the band
+        # index of every state above it, so drop it and count it. The floor is
+        # the band bottom on the mesh (1st percentile, so a stray value there
+        # cannot set it) minus 5 eV.
+        bottoms = sorted(e[0] for e in nscf["eig_ev"])
+        floor = bottoms[len(bottoms) // 100] - 5
+        ghosts = sum(v < floor for e in nscf["eig_ev"] + path_e for v in e)
+        nscf["eig_ev"], path_e = ([[v for v in e if v >= floor] for e in eigs] for eigs in (nscf["eig_ev"], path_e))
+        top = min(len(e) for e in nscf["eig_ev"] + path_e)  # same band count at every k
+        nscf["eig_ev"], path_e = [e[:top] for e in nscf["eig_ev"]], [e[:top] for e in path_e]
         nocc = round(spec["nelec"] / 2) if abs(spec["nelec"] / 2 - round(spec["nelec"] / 2)) < 1e-6 else 0
         mesh_edges = band_edges(nscf["eig_ev"], nocc)
         path_edges = band_edges(path_e, nocc)
@@ -430,6 +449,7 @@ def report(a: argparse.Namespace) -> None:
             "nbnd": spec["nbnd"],
             "occupations_scf": spec["occupations"],
             "spilling": c.get("spilling"),
+            "spurious_eigenvalues_dropped": ghosts,
             "seconds": {k: v["seconds"] for k, v in c["steps"].items()},
         }
         if not metal:
@@ -495,7 +515,10 @@ def report(a: argparse.Namespace) -> None:
             ax.plot(vals, [en - ref for en in pe_grid], lw=1, label=key)
         ax.axhline(0, color="#c53030", lw=0.8, ls="--")
         ax.set_ylim(lo, hi)
-        ax.set_xlim(left=0)
+        # scale to the window: semicore peaks below it would flatten the rest
+        shown = [float(d[1]) for d in dos_lines if lo <= float(d[0]) - ref <= hi]
+        shown += [v for vals in curves.values() for v, en in zip(vals, pe_grid) if lo <= en - ref <= hi]
+        ax.set_xlim(0, 1.05 * max(shown) if shown and max(shown) > 0 else None)
         ax.set_xlabel("DOS (states/eV)")
         ax.legend(fontsize=7)
     fig.tight_layout()

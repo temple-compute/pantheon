@@ -20,11 +20,11 @@ report   band gaps, band and DOS/PDOS plots, CSV files                          
 
 ## Inputs / Outputs
 
-- `structures/`: CIF, POSCAR, extended XYZ or pw.x input (`.pwi`) files, up to 64 atoms in the primitive cell. Each cell is replaced by its SeeK-path standardised primitive cell, so the path labels land in the right places. An optional `<name>.json` next to a structure sets its own scf `occupations`, `smearing` and `degauss`. The examples are silicon (diamond, with `Si.json` setting fixed occupations) and aluminium (fcc), at their experimental lattice constants.
-- `results/gaps.json`: per structure, metal or not, the gap and its type, the valence-band maximum and conduction-band minimum with their k-points (crystal coordinates and place on the path), the smallest direct gap, the gap on the uniform mesh, the Fermi energy from the scf and from the nscf, cutoffs, meshes, bands, the projwfc spilling parameter and the time of every step.
+- `structures/`: CIF, POSCAR, extended XYZ or pw.x input (`.pwi`) files, up to 10 atoms and 52 valence electrons in the primitive cell (larger ones are skipped and listed in the report). Each cell is replaced by its SeeK-path standardised primitive cell, so the path labels land in the right places. An optional `<name>.json` next to a structure sets its own `occupations`, `smearing` and `degauss` for the scf and bands runs. Set `occupations` to `fixed` for semiconductors and insulators, globally or per structure; smearing is for metals. The examples are silicon (diamond, with `Si.json` setting fixed occupations) and aluminium (fcc), at their experimental lattice constants.
+- `results/gaps.json`: per structure, metal or not, the gap and its type, the valence-band maximum and conduction-band minimum with their k-points (crystal coordinates and place on the path), the smallest direct gap, the gap on the uniform mesh, the Fermi energy from the scf and from the nscf, cutoffs, meshes, bands, the projwfc spilling parameter, spurious eigenvalues dropped from an unconverged diagonalization, and the time of every step.
 - `results/bands_dos.png` and `results/report.html`: the bands along the path next to the total DOS and the PDOS per element and orbital, with energies from the valence-band maximum (insulators) or the Fermi level (metals).
 - `results/bands.csv`, `dos.csv`, `pdos.csv`: band energies along the path, total and integrated DOS, PDOS per element and orbital.
-- `runs/`: every input and output of the chain, the nscf and bands data files and the `dos.x`, `projwfc.x` and `bands.x` files. A structure whose chain fails is listed in the report; the others still finish.
+- `runs/`: every input and output of the chain, the nscf and bands XML data files and the `dos.x`, `projwfc.x` and `bands.x` files. Wavefunctions and charge density are not kept. A structure whose chain fails is listed in the report; the others still finish.
 
 ## Parameters
 
@@ -37,7 +37,7 @@ report   band gaps, band and DOS/PDOS plots, CSV files                          
 | `nscf_kspacing` | 0.08 | Spacing of the denser nscf mesh for the DOS, the PDOS and the Fermi level |
 | `path_step` | 0.025 | Distance between k-points along the band path (1/Å) |
 | `empty_bands` | 8 | Bands computed above the occupied ones in the nscf and bands runs |
-| `occupations` | `smearing` | scf occupations: `smearing` for metals and small gaps, `fixed` for insulators; a `<name>.json` overrides it per structure |
+| `occupations` | `smearing` | scf and bands occupations: `smearing` for metals, `fixed` for semiconductors and insulators; a `<name>.json` overrides it per structure. The nscf always uses optimized tetrahedra |
 | `smearing`, `degauss` | `mv`, 0.02 Ry | scf smearing type and width |
 
 ## Results on the examples
@@ -49,7 +49,9 @@ report   band gaps, band and DOS/PDOS plots, CSV files                          
 | Si, experiment | 1.17 | | |
 | Al, cold smearing 0.02 Ry, scf 18 × 18 × 18, nscf 34 × 34 × 34 | metal | | 7.854 (nscf, tetrahedra); 7.834 from the scf |
 
-The silicon gap matches the all-electron PBE value at the experimental geometry (Tran and Blaha 2017) to 0.004 eV, and the gap on the uniform mesh agrees with the path. PBE puts the gap at about half the measured 1.17 eV, as semilocal functionals do for semiconductors; use a hybrid functional or DFT+U for quantitative gaps. Both cutoffs are the SSSP efficiency values (30/240 Ry). The whole run takes about 8 minutes on one 2-core node (m7i.xlarge, one MPI rank per physical core, two structures at a time).
+The silicon gap matches the all-electron PBE value at the experimental geometry (Tran and Blaha 2017) to 0.004 eV, and the gap on the uniform mesh agrees with the path. PBE puts the gap at about half the measured 1.17 eV, as semilocal functionals do for semiconductors; use a hybrid functional or DFT+U for quantitative gaps. Both cutoffs are the SSSP efficiency values (30/240 Ry). The whole run takes 7 minutes on one m7i.xlarge node (2 physical cores), two structures at a time with two MPI ranks (k-point pools) each.
+
+Larger cells take longer: wurtzite ZnO (4 atoms, 52 valence electrons, 50/400 Ry) took 16 minutes alone on the node and 27 minutes next to 10-atom corundum Al2O3, which took 27 minutes too, with direct PBE gaps of 0.80 and 6.23 eV at Γ. Those two set the size limit and the 60-minute walltime per structure.
 
 ## References
 

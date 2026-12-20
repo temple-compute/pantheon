@@ -7,8 +7,8 @@ name: QE Bands and DOS
 # --- reusable blocks -------------------------------------------------------
 # Every task runs on one managed node that Temple Compute OS provisions for
 # the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
-# 16 GiB) runs two structures at once, one MPI rank each, one per physical
-# core. To run on this machine instead, set `node` to `{kind: local}`; for a
+# 16 GiB) runs two structures at once, two MPI ranks each as two k-point
+# pools (-nk 2); a structure that runs alone has both physical cores. To run on this machine instead, set `node` to `{kind: local}`; for a
 # remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
 targets:
   node: {kind: terraform, instance_type: m7i.xlarge}
@@ -28,7 +28,7 @@ _qe: &qe
 artifacts:
   - id: structures
     name: Structures
-    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 64 atoms in the primitive cell; a <name>.json next to a file sets its own occupations, smearing and degauss for the scf. Each cell is replaced by its SeeK-path standardised primitive cell.
+    description: Folder of periodic structures (CIF, POSCAR, extended XYZ or pw.x input as .pwi), up to 10 atoms and 52 valence electrons in the primitive cell (larger ones are skipped and listed in the report); a <name>.json next to a file sets its own occupations, smearing and degauss for the scf and bands runs. Each cell is replaced by its SeeK-path standardised primitive cell.
     kind: folder
     path: examples/structures/
 
@@ -106,8 +106,8 @@ artifacts:
 
   - &occupations
     id: occupations
-    name: scf occupations
-    description: Smearing for metals and small-gap systems, fixed for insulators; a <name>.json next to a structure overrides it. The nscf always uses optimized tetrahedra.
+    name: Occupations
+    description: Smearing for metals, fixed for semiconductors and insulators, in the scf and bands runs; a <name>.json next to a structure overrides it. The nscf always uses optimized tetrahedra.
     kind: choice
     path: params/occupations.json
     value: smearing
@@ -190,9 +190,9 @@ tasks:
     outputs:
       - {id: runs, name: Calculations, kind: folder, path: runs/}
     resources:
-      cpus: 1
+      cpus: 2
       memory_gb: 6
-      walltime: "00:30:00"  # measured 5 min (Si) and 11 min (Al) per structure
+      walltime: "01:00:00"  # measured 27 min for ZnO and Al2O3 sharing the node, 4-5 min for Si and Al
     executor: *qe
     runtime:
       kind: python_script
