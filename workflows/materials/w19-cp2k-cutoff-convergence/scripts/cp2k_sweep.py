@@ -26,7 +26,20 @@ HA_EV = 27.211386245988
 BOHR_A = 0.529177210903
 HA_BOHR_EV_A = HA_EV / BOHR_A
 MAX_POINTS = 16
-OVERRIDE_KEYS = {"kspacing", "smearing", "electronic_temperature", "basis_set", "potential"}
+OVERRIDE_KEYS = {
+    "kspacing",
+    "kmesh",
+    "smearing",
+    "electronic_temperature",
+    "basis_set",
+    "potential",
+    "basis_file",
+    "potential_file",
+    "uks",
+    "multiplicity",
+    "charge",
+}
+NO_FORCE_EV_A = 1e-3
 
 
 def numbers(text: str) -> list[float]:
@@ -35,7 +48,7 @@ def numbers(text: str) -> list[float]:
 
 
 def overrides(path: Path) -> dict:
-    """Optional <name>.json next to a structure: its own k-point spacing, smearing, basis or potential."""
+    """Optional <name>.json next to a structure: its own k-points, smearing, basis, potential, files, spin or charge."""
     side = path.with_suffix(".json")
     if not side.exists():
         return {}
@@ -52,6 +65,54 @@ def kmesh(cell, spacing: float) -> list[int]:
         return [1, 1, 1]
     rec = cell.reciprocal() * 2 * math.pi
     return [max(1, math.ceil(float(sum(x * x for x in b)) ** 0.5 / spacing)) for b in rec]
+
+
+def data_dir() -> Path:
+    env = os.environ.get("CP2K_DATA_DIR")
+    return Path(env) if env else Path(sys.prefix) / "share" / "cp2k" / "data"
+
+
+def library(name: str) -> set[tuple[str, str]]:
+    """(element, NAME) pairs of every entry header in a CP2K basis or potential file."""
+    path = data_dir() / name
+    text = path.read_text(errors="replace")
+    # A git checkout can hold a symlink as a one-line file naming its target (BASIS_MOLOPT_UZH -> ..._2026.2).
+    if len(text) < 200 and text.strip() and "\n" not in text.strip() and (path.parent / text.strip()).is_file():
+        text = (path.parent / text.strip()).read_text(errors="replace")
+    pairs = set()
+    for line in text.splitlines():
+        tok = line.split("#", 1)[0].split()
+        if len(tok) >= 2 and re.fullmatch(r"[A-Z][a-z]?", tok[0]) and not re.match(r"[-+.\d]", tok[1]):
+            pairs.update((tok[0], t.upper()) for t in tok[1:])
+    return pairs
+
+
+def per_element(value, symbols: list[str], what: str) -> dict:
+    """One name for every element, or a {element: name} map that must cover every element of the cell."""
+    if isinstance(value, str):
+        return {el: value for el in symbols}
+    if isinstance(value, dict):
+        missing = sorted(set(symbols) - set(value))
+        if missing:
+            raise ValueError(f"{what} has no entry for {', '.join(missing)}")
+        return {el: str(value[el]) for el in symbols}
+    raise ValueError(f"{what} must be a name or an {{element: name}} map")
+
+
+def check_names(opts: dict, symbols: list[str]) -> dict:
+    """Resolve basis and potential per element and check each name exists in its file; raise ValueError if not."""
+    kinds = sorted(set(symbols))
+    basis = per_element(opts["basis_set"], kinds, "basis_set")
+    pots = per_element(opts["potential"], kinds, "potential")
+    for key, names in (("basis_file", basis), ("potential_file", pots)):
+        fname = opts[key]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", fname) or not (data_dir() / fname).is_file():
+            raise ValueError(f"{key} {fname} is not a data file shipped with CP2K")
+        have = library(fname)
+        bad = [f"{el} {n}" for el, n in names.items() if (el, n.upper()) not in have]
+        if bad:
+            raise ValueError(f"not in {fname}: {'; '.join(bad)}")
+    return {"basis_set": basis, "potential": pots}
 
 
 def setup(a: argparse.Namespace) -> None:
@@ -77,6 +138,7 @@ def setup(a: argparse.Namespace) -> None:
         "ngrids": a.ngrids,
         "xc": a.xc,
         "structures": {},
+        "rejected": {},
     }
     for f in files:
         atoms = read(f)
@@ -93,9 +155,26 @@ def setup(a: argparse.Namespace) -> None:
             "electronic_temperature": a.electronic_temperature,
             "basis_set": a.basis_set,
             "potential": a.potential,
+            "basis_file": "BASIS_MOLOPT",
+            "potential_file": "GTH_POTENTIALS",
+            "uks": False,
+            "multiplicity": 0,
+            "charge": 0,
             **overrides(f),
         }
-        mesh = kmesh(atoms.cell, float(opts["kspacing"]))
+        try:
+            names = check_names(opts, atoms.get_chemical_symbols())
+            if opts.get("kmesh") is not None:
+                km = opts["kmesh"]
+                if not (isinstance(km, list) and len(km) == 3 and all(isinstance(n, int) and n >= 1 for n in km)):
+                    raise ValueError("kmesh must be three positive integers")
+        except ValueError as e:
+            # One structure with a bad setting is left out and listed; the rest of the folder runs.
+            summary["rejected"][name] = f"{f.name}: {e}"
+            print(f"{name}: left out: {e}", file=sys.stderr)
+            continue
+        opts.update(names)
+        mesh = opts["kmesh"] if opts.get("kmesh") is not None else kmesh(atoms.cell, float(opts["kspacing"]))
         gamma = mesh == [1, 1, 1]
         # OT needs Gamma only and no smearing; everything else goes through diagonalization.
         scf = "ot" if gamma and not opts["smearing"] else "diagonalization"
@@ -115,6 +194,8 @@ def setup(a: argparse.Namespace) -> None:
             (out / f"{name}__cutoff_{c:g}.json").write_text(json.dumps(point))
         summary["structures"][name] = {"file": f.name, "formula": atoms.get_chemical_formula(), "natoms": len(atoms), "base": base}
         print(f"{name}: {atoms.get_chemical_formula()}, CUTOFF {cutoffs} Ry at REL_CUTOFF {a.rel_cutoff:g}, k {mesh}, {scf}")
+    if not summary["structures"]:
+        sys.exit("no structure passed the checks: " + "; ".join(summary["rejected"].values()))
     Path(a.out_setup).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out_setup).write_text(json.dumps(summary, indent=2))
 
@@ -131,8 +212,8 @@ def cp2k_input(p: dict) -> str:
         "&FORCE_EVAL",
         "  METHOD QUICKSTEP",
         "  &DFT",
-        "    BASIS_SET_FILE_NAME BASIS_MOLOPT",
-        "    POTENTIAL_FILE_NAME GTH_POTENTIALS",
+        f"    BASIS_SET_FILE_NAME {p.get('basis_file', 'BASIS_MOLOPT')}",
+        f"    POTENTIAL_FILE_NAME {p.get('potential_file', 'GTH_POTENTIALS')}",
         "    &MGRID",
         f"      CUTOFF {p['cutoff']:g}",
         f"      REL_CUTOFF {p['rel_cutoff']:g}",
@@ -143,6 +224,12 @@ def cp2k_input(p: dict) -> str:
         "      EPS_DEFAULT 1.0E-12",
         "    &END QS",
     ]
+    if p.get("uks"):
+        lines.append("    UKS T")
+    if p.get("multiplicity"):
+        lines.append(f"    MULTIPLICITY {int(p['multiplicity'])}")
+    if p.get("charge"):
+        lines.append(f"    CHARGE {int(p['charge'])}")
     if p["kmesh"] != [1, 1, 1]:
         lines += ["    &KPOINTS", "      SCHEME MONKHORST-PACK " + " ".join(map(str, p["kmesh"])), "    &END KPOINTS"]
     lines += ["    &SCF", "      EPS_SCF 1.0E-8", "      SCF_GUESS ATOMIC"]
@@ -192,8 +279,10 @@ def cp2k_input(p: dict) -> str:
     lines += ["      PERIODIC XYZ", "    &END CELL", "    &COORD"]
     lines += [f"      {s} " + " ".join(f"{x:.10f}" for x in r) for s, r in zip(p["symbols"], p["positions"])]
     lines.append("    &END COORD")
+    basis = per_element(p["basis_set"], kinds, "basis_set")
+    pots = per_element(p["potential"], kinds, "potential")
     for k in kinds:
-        lines += [f"    &KIND {k}", f"      BASIS_SET {p['basis_set']}", f"      POTENTIAL {p['potential']}", "    &END KIND"]
+        lines += [f"    &KIND {k}", f"      BASIS_SET {basis[k]}", f"      POTENTIAL {pots[k]}", "    &END KIND"]
     lines += ["  &END SUBSYS", "  &PRINT", "    &FORCES ON", "    &END FORCES", "  &END PRINT", "&END FORCE_EVAL"]
     return "\n".join(lines) + "\n"
 
@@ -269,8 +358,14 @@ def load_points(folder: str) -> list[dict]:
     return [json.loads(f.read_text()) for f in Path(folder).rglob("point.json")]
 
 
+def missing(points: list[dict], name: str, sweep: str, key: str, expected: list[float]) -> list[float]:
+    """Requested values of one sweep without a point.json: the map dropped them (walltime, memory or node loss)."""
+    have = {p[key] for p in points if p["structure"] == name and p["sweep"] == sweep}
+    return [v for v in expected if v not in have]
+
+
 def compare(pts: list[dict], key: str) -> list[dict]:
-    """Rows sorted by `key`, with errors against the densest point."""
+    """Rows sorted by `key`, with errors against the densest finished point."""
     pts = sorted((p for p in pts if complete(p)), key=lambda p: p[key])
     if not pts:
         return []
@@ -324,11 +419,15 @@ def pick(a: argparse.Namespace) -> None:
             chosen[name] = None
             continue
         best, within = choose(rows, th)
-        chosen[name] = {"cutoff_ry": best["cutoff_ry"], "converged_within_range": within}
+        # A reference below the densest requested value (that point dropped or failed) proves nothing about the top of the range.
+        ref_ok = rows[-1]["cutoff_ry"] == max(setup_info["cutoffs"])
+        chosen[name] = {"cutoff_ry": best["cutoff_ry"], "converged_within_range": within and ref_ok, "reference_cutoff_ry": rows[-1]["cutoff_ry"]}
+        if not ref_ok:
+            print(f"{name}: the densest CUTOFF {max(setup_info['cutoffs']):g} Ry has no converged point; reference is {rows[-1]['cutoff_ry']:g} Ry", file=sys.stderr)
         for rel in setup_info["rel_cutoffs"]:
             point = {**info["base"], "sweep": "rel_cutoff", "cutoff": best["cutoff_ry"], "rel_cutoff": rel}
             (out / f"{name}__rel_{rel:g}.json").write_text(json.dumps(point))
-        print(f"{name}: CUTOFF {best['cutoff_ry']:g} Ry{'' if within else ' (not converged inside the range)'}")
+        print(f"{name}: CUTOFF {best['cutoff_ry']:g} Ry{'' if chosen[name]['converged_within_range'] else ' (not converged inside the range)'}")
     Path(a.out_pick).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out_pick).write_text(json.dumps(chosen, indent=2))
 
@@ -345,8 +444,16 @@ def report(a: argparse.Namespace) -> None:
     points = load_points(a.cutoff_runs) + load_points(a.rel_runs)
     if not points:
         sys.exit("no finished points")
-    failed = sorted(f"{p['structure']} CUTOFF={p['cutoff']:g} REL_CUTOFF={p['rel_cutoff']:g}" for p in points if not complete(p))
+    failed = [f"{p['structure']} CUTOFF={p['cutoff']:g} REL_CUTOFF={p['rel_cutoff']:g}: no converged SCF" for p in points if not complete(p)]
     names = list(setup_info["structures"])
+    for name in names:
+        for v in missing(points, name, "cutoff", "cutoff", setup_info["cutoffs"]):
+            failed.append(f"{name} CUTOFF={v:g} REL_CUTOFF={setup_info['rel_cutoff_fixed']:g}: dropped (walltime or crash)")
+        pk = cut_pick.get(name)
+        if pk:
+            for v in missing(points, name, "rel_cutoff", "rel_cutoff", setup_info["rel_cutoffs"]):
+                failed.append(f"{name} CUTOFF={pk['cutoff_ry']:g} REL_CUTOFF={v:g}: dropped (walltime or crash)")
+    failed.sort()
     rows_out, result = [], {}
     fig, axes = plt.subplots(len(names), 2, figsize=(10, 3.4 * len(names)), squeeze=False)
     for i, name in enumerate(names):
@@ -361,14 +468,20 @@ def report(a: argparse.Namespace) -> None:
             "scf": base["scf"],
             "smearing": base["smearing"],
         }
+        mine = [p for p in points if p["structure"] == name]
+        if mine and all(complete(p) and max(math.hypot(*f) for f in p["forces_ev_a"]) < NO_FORCE_EV_A for p in mine):
+            result[name]["warning"] = "all forces are below 1 meV/Å (zero by symmetry): the force threshold tests nothing; move one atom slightly and rerun"
         for j, (sweep, key) in enumerate((("cutoff", "cutoff"), ("rel_cutoff", "rel_cutoff"))):
             ax = axes[i][j]
-            rows = compare([p for p in points if p["structure"] == name and p["sweep"] == sweep], key)
+            rows = compare([p for p in mine if p["sweep"] == sweep], key)
             if len(rows) < 2:
                 result[name][sweep] = None
                 ax.set_axis_off()
                 continue
             best, within = choose(rows, th)
+            top = max(setup_info["cutoffs"] if sweep == "cutoff" else setup_info["rel_cutoffs"])
+            ref_missing = rows[-1][f"{key}_ry"] != top
+            within = within and not ref_missing
             for r in rows:
                 r["chosen"] = r is best
             rows_out += rows
@@ -380,6 +493,7 @@ def report(a: argparse.Namespace) -> None:
                 "grid_counts": best["grid_counts"],
                 "converged_within_range": within,
                 "reference": {"cutoff_ry": rows[-1]["cutoff_ry"], "rel_cutoff_ry": rows[-1]["rel_cutoff_ry"]},
+                "densest_requested_missing": top if ref_missing else None,
             }
             x = [r[f"{key}_ry"] for r in rows[:-1]]
             ax.semilogy(x, [max(r["energy_err_mev_atom"], 1e-4) for r in rows[:-1]], "o-", color="#2b6cb0", label="|ΔE| meV/atom")
@@ -412,7 +526,14 @@ def report(a: argparse.Namespace) -> None:
                 w.writerow({k: (f"{v:.6f}" if isinstance(v, float) else v) for k, v in r.items()})
     else:
         Path(a.out_csv).write_text("")
-    out = {"thresholds": th, "ngrids": setup_info["ngrids"], "xc": setup_info["xc"], "failed_points": failed, "structures": result}
+    out = {
+        "thresholds": th,
+        "ngrids": setup_info["ngrids"],
+        "xc": setup_info["xc"],
+        "failed_points": failed,
+        "rejected_structures": setup_info.get("rejected", {}),
+        "structures": result,
+    }
     Path(a.out_json).write_text(json.dumps(out, indent=2))
 
     def cell(v):
@@ -431,15 +552,25 @@ def report(a: argparse.Namespace) -> None:
         ),
     ]
     if failed:
-        html.append("<p><b>Points without a converged SCF (left out):</b> " + "; ".join(failed) + "</p>")
+        html.append("<p><b>Failed points (left out):</b> " + "; ".join(failed) + "</p>")
+    if setup_info.get("rejected"):
+        html.append("<p><b>Structures left out at setup:</b> " + "; ".join(setup_info["rejected"].values()) + "</p>")
     cols = ["sweep", "cutoff_ry", "rel_cutoff_ry", "energy_err_mev_atom", "force_err_mev_a", "max_force_ev_a", "grid_counts", "scf_steps", "peak_memory_mib", "seconds"]
     for name, r in result.items():
         html.append(f"<h2>{name} ({r['formula']}, {r['natoms']} atoms)</h2><ul>")
-        html.append(f"<li>{r['basis_set']} / {r['potential']}, k-mesh {r['kmesh']}, {'OT' if r['scf'] == 'ot' else 'diagonalization'}{', Fermi-Dirac smearing' if r['smearing'] else ''}</li>")
+        names = ", ".join(f"{el}: {r['basis_set'][el]} / {r['potential'][el]}" for el in r["basis_set"])
+        html.append(f"<li>{names}, k-mesh {r['kmesh']}, {'OT' if r['scf'] == 'ot' else 'diagonalization'}{', Fermi-Dirac smearing' if r['smearing'] else ''}</li>")
         rec = r.get("recommended")
         if rec:
             flag = "" if rec["converged_within_range"] else " <b>(not converged inside the range: extend the lists)</b>"
             html.append(f"<li>Recommended: <b>CUTOFF {rec['cutoff_ry']:g} Ry, REL_CUTOFF {rec['rel_cutoff_ry']:g} Ry</b>{flag}</li>")
+        for sweep in ("cutoff", "rel_cutoff"):
+            miss = (r.get(sweep) or {}).get("densest_requested_missing")
+            if miss is not None:
+                ref = r[sweep]["reference"][f"{sweep}_ry"]
+                html.append(f"<li><b>The densest requested {sweep.upper()} ({miss:g} Ry) has no converged point; errors are against {ref:g} Ry instead.</b></li>")
+        if r.get("warning"):
+            html.append(f"<li><b>{r['warning']}</b></li>")
         else:
             html.append("<li><b>No recommendation: too few converged points.</b></li>")
         html.append("</ul><table><tr>" + "".join(f"<th>{c}</th>" for c in cols) + "</tr>")

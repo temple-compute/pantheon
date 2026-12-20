@@ -29,7 +29,7 @@ _cp2k: &cp2k
 artifacts:
   - id: structures
     name: Structures
-    description: Folder of periodic structures (CIF, POSCAR or extended XYZ), up to 64 atoms each; a <name>.json next to a file sets its own kspacing, smearing, electronic_temperature, basis_set or potential.
+    description: Folder of periodic structures (CIF, POSCAR or extended XYZ), up to 64 atoms each; each point has a 5-minute walltime, so raise the maps' walltime, cpus and memory_gb for larger cells. A <name>.json next to a file sets its own kspacing or kmesh, smearing, electronic_temperature, basis_set and potential (one name or an element map), basis_file and potential_file, uks, multiplicity and charge.
     kind: folder
     path: examples/structures/
 
@@ -106,7 +106,7 @@ artifacts:
   - &basis_set
     id: basis_set
     name: Basis set
-    description: A basis-set name in CP2K's BASIS_MOLOPT file that exists for every element (DZVP-MOLOPT-SR-GTH covers most of the periodic table); used with the GTH-PBE potentials and PBE.
+    description: A basis-set name in CP2K's BASIS_MOLOPT file that exists for every element (DZVP-MOLOPT-SR-GTH covers most of the periodic table); used with the GTH-PBE potentials and PBE. Per-element names, other potentials and the UZH files go in a <name>.json.
     kind: string
     path: params/basis_set.txt
     value: DZVP-MOLOPT-SR-GTH
@@ -136,7 +136,7 @@ tasks:
   - kind: horus_task
     id: setup
     name: CUTOFF points
-    description: Reads the structures and writes one point per CUTOFF value at the fixed REL_CUTOFF.
+    description: Reads the structures, checks each basis and potential name against its CP2K data file, and writes one point per CUTOFF value at the fixed REL_CUTOFF.
     inputs:
       - {id: structures, name: Structures, kind: folder, path: examples/structures/}
       - *cutoffs
@@ -155,7 +155,7 @@ tasks:
     resources:
       cpus: 1
       memory_gb: 2
-      walltime: "00:01:30"
+      walltime: "00:05:00"
     executor: *cp2k
     runtime:
       kind: python_script
@@ -186,7 +186,7 @@ tasks:
     resources:
       cpus: 2
       memory_gb: 6
-      walltime: "00:03:00"
+      walltime: "00:05:00"
     executor: *cp2k
     runtime:
       kind: python_script
@@ -232,7 +232,7 @@ tasks:
     resources:
       cpus: 2
       memory_gb: 6
-      walltime: "00:03:00"
+      walltime: "00:05:00"
     executor: *cp2k
     runtime:
       kind: python_script
