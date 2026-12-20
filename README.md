@@ -154,8 +154,8 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 
 | ID | Workflow | Description |
 |---|---|---|
-| W-89 | [OpenFOAM Parameter Sweep](workflows/engineering/w01-openfoam-parameter-sweep/README.md) | One OpenFOAM case per Reynolds number in parallel for a cylinder in a channel (ESI v2606, pimpleFoam), then drag, lift, Strouhal number and pressure difference per Re, checked against the Schäfer-Turek benchmark |
-| W-90 | [OpenFOAM Mesh Convergence](workflows/engineering/w02-openfoam-mesh-convergence/README.md) | The same OpenFOAM case on three or more meshes in parallel, then observed order, extrapolated value and grid convergence index for drag, lift and pressure difference |
+| W-89 | [OpenFOAM Parameter Sweep](workflows/engineering/w01-openfoam-parameter-sweep/README.md) | The Schäfer-Turek cylinder in a channel at several Reynolds numbers in parallel (ESI v2606, pimpleFoam), then drag, lift, Strouhal number and pressure difference per Re, compared with the benchmark |
+| W-90 | [OpenFOAM Mesh Convergence](workflows/engineering/w02-openfoam-mesh-convergence/README.md) | The same cylinder on three or more meshes in parallel at one time step, plus a half-step check, then observed order, extrapolated value and grid convergence index for drag, lift and pressure difference |
 
 ### AI
 

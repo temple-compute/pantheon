@@ -34,4 +34,9 @@ gWake       4;
 endTime     40;
 deltaT      1e-4;
 maxCo       0.5;
-maxDeltaT   0.000914;   // nu dt / dr^2 = 1 on the first cell at the cylinder
+maxDeltaT   0.000914;   // time step cap, written by setup (scripts/cylinder.py)
+
+// Pressure probes on the stagnation line: the wall point and the first three
+// interior grid points on each side, at these distances from the wall (m)
+probeDistances (0 0.000956241501 0.00197189159 0.00305064115);
+probePoints ((0.15 0.2 0.005) (0.25 0.2 0.005) (0.149043758 0.2 0.005) (0.148028108 0.2 0.005) (0.146949359 0.2 0.005) (0.250956242 0.2 0.005) (0.251971892 0.2 0.005) (0.253050641 0.2 0.005));

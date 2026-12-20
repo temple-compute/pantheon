@@ -1,7 +1,7 @@
 kind: horus_workflow
 name: OpenFOAM Parameter Sweep
-# Cylinder in a channel (the 2D Schaefer-Turek benchmark) at several
-# Reynolds numbers: setup writes one case per Re from the template ->
+# The built-in cylinder in a channel (the 2D Schaefer-Turek benchmark) at
+# several Reynolds numbers; it sweeps Re only: setup writes one case per Re from the template ->
 # [map] blockMesh, checkMesh and pimpleFoam (ESI OpenFOAM v2606) per case ->
 # drag, lift, Strouhal number and pressure difference per Re, checked
 # against the published reference intervals at Re 20 and 100.
@@ -37,14 +37,14 @@ _openfoam: &openfoam
 artifacts:
   - id: case
     name: Case template
-    description: OpenFOAM case (0/, constant/, system/) whose system/parameters holds Re, the inlet profile, the mesh counts and the end time; setup writes one copy per Reynolds number. The default is the 2D Schaefer-Turek channel with a cylinder.
+    description: The 2D Schaefer-Turek channel with a cylinder (examples/cylinder/). Setup writes the inflow, mesh counts, time step cap and probe points for this geometry only, so schemes, solver settings and grading can change but the geometry cannot; another case needs its own workflow.
     kind: folder
     path: examples/cylinder/
 
   - &re_values
     id: re_values
     name: Reynolds numbers
-    description: Re = Ubar D / nu, separated by spaces or commas, from 1 to 300. Steady below about 45 in this channel, periodic vortex shedding above.
+    description: Re = Ubar D / nu, separated by spaces or commas, from 1 to 200 (the case is 2D and laminar). Steady below about 45 in this channel, periodic vortex shedding above.
     kind: string
     path: params/re_values.txt
     value: 20 40 60 80 100
@@ -53,23 +53,23 @@ artifacts:
   - &mesh_level
     id: mesh_level
     name: Mesh level
-    description: Cells per quarter of the cylinder; every other block scales with it (24 gives 8196 cells).
+    description: Cells per quarter of the cylinder; every other block scales with it (24 gives 8,196 cells). At 24 each case took 5 to 9 min; at low Re the time grows about as level^4, so 40 takes about an hour.
     kind: number
     path: params/mesh_level.json
     value: 24
     min: 8
-    max: 96
+    max: 40
     step: 1
 
   - &convective_time
     id: convective_time
     name: Simulated time (convective units)
-    description: End time in units of D / Ubar. Shedding needs about 60 to settle; the statistics use the last third.
+    description: End time in units of D / Ubar. Shedding needs about 60 to settle; the statistics use the last third. Run time grows in proportion.
     kind: number
     path: params/convective_time.json
     value: 120
     min: 20
-    max: 1000
+    max: 300
     step: 1
 
   - &max_co
@@ -143,7 +143,9 @@ tasks:
       - {id: cases_in, name: Cases, kind: folder, path: cases/}
     outputs:
       - {id: runs, name: Case results, kind: folder, path: runs/}
-    resources: {cpus: 1, memory_gb: 3, walltime: "00:25:00"}
+    # Defaults take 5 to 9 min per case; the 2 h limit leaves room for the
+    # input maxima one at a time. Raise it when combining them.
+    resources: {cpus: 1, memory_gb: 3, walltime: "02:00:00"}
     executor: *openfoam
     runtime:
       kind: command

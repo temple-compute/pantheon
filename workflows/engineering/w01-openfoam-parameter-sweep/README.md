@@ -8,7 +8,13 @@ Drag, lift, shedding frequency and pressure drop of a cylinder in a channel at e
 
 ## Overview
 
-The case is the 2D cylinder-in-a-channel benchmark of Schäfer and Turek (1996), written from scratch for this workflow: a blockMesh O-grid around the cylinder, a parabolic inflow and `pimpleFoam` from the official ESI OpenFOAM v2606 container (`opencfd/openfoam-run:2606`). One `system/parameters` file holds every value the dictionaries read, so setup writes one case per Reynolds number by editing that file alone. Each case is meshed, checked and solved in parallel; the report reads the `forceCoeffs` and `probes` function object output and checks Re 20 and Re 100 against the published reference intervals. The workflow has 3 tasks.
+The workflow runs one built-in case, the 2D cylinder-in-a-channel benchmark of Schäfer and Turek (1996), and sweeps its Reynolds number. The case is written from scratch for this workflow: a blockMesh O-grid around the cylinder, a parabolic inflow and `pimpleFoam` from the official ESI OpenFOAM v2606 container (`opencfd/openfoam-run:2606`). One `system/parameters` file holds every value the dictionaries read, so setup writes one case per Reynolds number by editing that file alone. Each case is meshed, checked and solved in parallel; the report reads the `forceCoeffs` and `probes` function object output and compares Re 20 and Re 100 with the published reference intervals. The workflow has 3 tasks.
+
+The pressure difference uses the wall pressure in front of and behind the cylinder. The wall pressure is `zeroGradient`, so a probe on the wall reads the first cell's value, half a cell away; setup instead places probes on the first three interior grid points along the stagnation line on each side, read with `cellPoint`, and the report extrapolates them to the wall. The report also lists the wall-cell value as `dp_cell`.
+
+In this workflow's test runs, PISO mode let the time step grow at Re 20 until the drag settled near 36 instead of 5.58; a smaller step gave the reference value. Setup therefore caps `maxDeltaT` at Δr²/ν of the first cell at the cylinder for every case. This is what was seen on this case, not a general rule.
+
+To run another case, or sweep another value, write a new workflow with the same three steps: `scripts/cylinder.py` is written for this geometry (diameter, channel, mesh keys, probe points, reference checks).
 
 ## Pipeline
 
@@ -20,21 +26,21 @@ report  coefficients per Re, reference checks and plots                    ─�
 
 ## Inputs / Outputs
 
-- `case`: an OpenFOAM case whose `system/parameters` holds `Re`, `nu`, `Ubar`, `Um`, `inletProfile`, the mesh counts, `endTime`, `deltaT` and `maxCo`. The default is the benchmark channel in `examples/cylinder/`.
-- `results/summary.csv`: per Re: cells, status, regime (steady or periodic), Cd and Cl of a steady case, or the mean and maximum Cd, maximum Cl, Strouhal number and pressure difference of a periodic one, plus run time and mesh quality.
-- `results/summary.json`: the same rows, the checks against Schäfer and Turek at Re 20 and Re 100, and any case that produced no results.
+- `case`: the benchmark channel in `examples/cylinder/`. Schemes, solver settings and grading can change; the geometry cannot, because setup writes the inflow, mesh counts, time step cap and probe points for it.
+- `results/summary.csv`: per Re: cells, status, regime (steady or periodic), Cd, Cl and the pressure difference of a steady case, or the mean and maximum Cd, maximum Cl, Strouhal number and pressure difference of a periodic one, plus `dp_cell`, run time and mesh quality.
+- `results/summary.json`: the same rows, the comparison with Schäfer and Turek at Re 20 and Re 100, and any case that produced no results. At Re 100 the comparison is a guide: FEATFLOW's level-6 maximum lift, 0.9859, is itself outside the 1996 interval.
 - `results/report.html` and `results/sweep.png`: drag and Strouhal number against Re and the lift history of every case.
 - `runs/re_<Re>/`: the function object files, the parameters, and the first and last lines of each log. Field files are not kept.
 
-A case that fails keeps its logs and is listed in the report; the other cases still finish.
+A case whose solver fails stays in the table with its status and keeps its logs. A case killed by its time or memory limit is dropped and listed under the cases without results. The other cases still finish.
 
 ## Parameters
 
 | id | Default | Meaning |
 |---|---|---|
-| `re_values` | `20 40 60 80 100` | Reynolds numbers Ubar D / ν, from 1 to 300 |
-| `mesh_level` | 24 | Cells per quarter of the cylinder; every block scales with it (24 gives 8,196 cells) |
-| `convective_time` | 120 | End time in units of D / Ubar; statistics use the last third |
+| `re_values` | `20 40 60 80 100` | Reynolds numbers Ubar D / ν, from 1 to 200 (the case is 2D and laminar) |
+| `mesh_level` | 24 | Cells per quarter of the cylinder, 8 to 40; every block scales with it (24 gives 8,196 cells) |
+| `convective_time` | 120 | End time in units of D / Ubar, up to 300; statistics use the last third |
 | `max_co` | 0.5 | Maximum Courant number for the adaptive time step |
 | `cores` | 1 | Cores per case; above 1 each case is decomposed with scotch and run with `-parallel` |
 

@@ -1,7 +1,8 @@
 kind: horus_workflow
 name: OpenFOAM Mesh Convergence
-# Cylinder in a channel (the 2D Schaefer-Turek benchmark, steady at Re 20)
-# on three or more meshes: setup writes one case per mesh level ->
+# The built-in cylinder in a channel (the 2D Schaefer-Turek benchmark,
+# steady at Re 20) on three or more meshes, all at one time step, plus the
+# finest mesh at half the step: setup writes one case per mesh level ->
 # [map] blockMesh, checkMesh and pimpleFoam (ESI OpenFOAM v2606) per case ->
 # observed order, extrapolated value and grid convergence index (Celik et
 # al. 2008) for drag, lift and pressure difference.
@@ -37,7 +38,7 @@ _openfoam: &openfoam
 artifacts:
   - id: case
     name: Case template
-    description: OpenFOAM case (0/, constant/, system/) whose system/parameters holds Re, the inlet profile, the mesh counts and the end time; setup writes one copy per mesh level. The default is the 2D Schaefer-Turek channel with a cylinder.
+    description: The 2D Schaefer-Turek channel with a cylinder (examples/cylinder/). Setup writes the inflow, mesh counts, time step cap and probe points for this geometry only, so schemes, solver settings and grading can change but the geometry cannot; another case needs its own workflow.
     kind: folder
     path: examples/cylinder/
 
@@ -55,7 +56,7 @@ artifacts:
   - &mesh_levels
     id: mesh_levels
     name: Mesh levels
-    description: Cells per quarter of the cylinder, at least three, separated by spaces or commas; every other block scales with it. A refinement ratio of 1.3 or more between levels is best; 16 24 36 gives 3,672, 8,196 and 18,540 cells.
+    description: Cells per quarter of the cylinder, at least three, separated by spaces or commas; every other block scales with it. From 8 to 48. A refinement ratio of 1.3 or more between levels is best; 16 24 36 gives 3,672, 8,196 and 18,540 cells. Every level runs with the finest level's time step, and the finest level runs again at half that step as a time-step check; time grows about as level^4.
     kind: string
     path: params/mesh_levels.txt
     value: 16 24 36
@@ -64,12 +65,12 @@ artifacts:
   - &convective_time
     id: convective_time
     name: Simulated time (convective units)
-    description: End time in units of D / Ubar. At Re 20 to 40 the drag is steady to five digits by about 25; the report lists how much Cd still moved over the last tenth.
+    description: End time in units of D / Ubar. At Re 20 to 40 the drag is steady to five digits by about 25; the report lists how much each quantity still moved over the last tenth.
     kind: number
     path: params/convective_time.json
     value: 30
     min: 10
-    max: 1000
+    max: 200
     step: 1
 
   - &max_co
@@ -103,7 +104,7 @@ tasks:
   - kind: horus_task
     id: setup
     name: Write cases
-    description: One case per mesh level from the template, with the inlet velocity, mesh counts and end time filled in.
+    description: One case per mesh level from the template, all with the finest level's time step cap, plus the finest level at half that cap.
     inputs:
       - {id: case, name: Case template, kind: folder, path: examples/cylinder/}
       - {id: run_script, name: Case runner, kind: file, path: scripts/run_case.sh}
@@ -143,7 +144,10 @@ tasks:
       - {id: cases_in, name: Cases, kind: folder, path: cases/}
     outputs:
       - {id: runs, name: Case results, kind: folder, path: runs/}
-    resources: {cpus: 1, memory_gb: 3, walltime: "00:30:00"}
+    # The half-step check on the finest level is the longest item (about
+    # 20 min at level 36, about 65 min at 48); raise the 2 h limit for a
+    # longer simulated time at the finest levels.
+    resources: {cpus: 1, memory_gb: 3, walltime: "02:00:00"}
     executor: *openfoam
     runtime:
       kind: command
