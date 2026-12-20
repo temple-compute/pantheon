@@ -40,7 +40,8 @@ DQDV_STEP_V = 0.005  # uniform voltage grid for dQ/dV; raw EC-Lab points are une
 
 
 def current_column(df: pd.DataFrame) -> str:
-    for c in ("I/mA", "control/V/mA", "<I>/mA"):
+    # measured current first; control/V/mA holds volts during CV steps of MB files, so it comes last
+    for c in ("I/mA", "<I>/mA", "control/V/mA"):
         if c in df.columns:
             return c
     raise ValueError(f"No current column in {list(df.columns)}")

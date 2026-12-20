@@ -57,7 +57,7 @@ def spectra(path: Path):
     """Yield (label, frequencies, complex Z) for each spectrum in a file."""
     df = load_data(path)
     f = _col(df, r"^freq")
-    re_ = _col(df, r"^re\(z\)", r"z'?\s*real|^z'$|zreal")
+    re_ = _col(df, r"^re\(z\)", r"z'?\s*real|^z'\s*(\(|/|$)|zreal")
     im_neg = _col(df, r"^-im\(z\)", r"^-z''")
     im = None if im_neg else _col(df, r"^im\(z\)", r"z''|zimag|z_imag")
     if not f or not re_ or not (im_neg or im):
@@ -107,7 +107,7 @@ def fit_spectrum(label, f, z, circuit, weighting):
     M, mu, z_kk, res_real, res_imag = linKK(f, z, c=0.85, max_M=50, fit_type="complex", add_cap=True)
     kk_max = float(100 * max(np.abs(res_real).max(), np.abs(res_imag).max()))
     cc = CustomCircuit(circuit, initial_guess=initial_guess(circuit, f, z))
-    cc.fit(f, z, weight_by_modulus=(weighting == "modulus"), maxfev=20000)
+    cc.fit(f, z, weight_by_modulus=(weighting == "modulus"))  # impedance.py default maxfev (1e5)
     z_fit = cc.predict(f)
     w = np.abs(z) if weighting == "modulus" else np.ones(f.size)
     chi2 = float(np.sum((np.abs(z - z_fit) / w) ** 2) / max(1, 2 * f.size - len(cc.parameters_)))
@@ -192,6 +192,8 @@ def selftest():
     z = true.predict(f, use_initial=True)
     data, row = fit_spectrum("synthetic", f, z, "R0-p(R1,CPE1)", "modulus")
     assert abs(row["R0 (Ohm)"] - 10) < 0.1 and abs(row["R1 (Ohm)"] - 50) < 0.5, row
+    hdr = pd.DataFrame(columns=["Freq (Hz)", "Z' (Ohm)", "Z'' (Ohm)"])
+    assert _col(hdr, r"^re\(z\)", r"z'?\s*real|^z'\s*(\(|/|$)|zreal") == "Z' (Ohm)"
     print("selftest ok")
 
 

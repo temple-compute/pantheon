@@ -1,6 +1,6 @@
 # Materials: force-field and characterization workflows
 
-Workflows 01-08 are native Horus ports of the [atomate2](https://github.com/materialsproject/atomate2) force-field flows from the Materials Project: they run with machine-learned interatomic potentials (MACE-MP-0 by default) and fan the expensive steps out as parallel tasks. Workflows 09-11 analyse measured instrument data (XRD, battery cycling, impedance) with [Praxis](https://github.com/zmtsikriteas/praxis), one parallel task per file.
+Workflows 01-08 are native Horus ports of the [atomate2](https://github.com/materialsproject/atomate2) force-field flows from the Materials Project: they run with machine-learned interatomic potentials (MACE-MP-0 by default) and fan the expensive steps out as parallel tasks. Workflow 09 runs a LAMMPS EAM temperature sweep. Workflows 10-12 analyse measured instrument data (XRD, battery cycling, impedance) with [Praxis](https://github.com/zmtsikriteas/praxis), one parallel task per file.
 
 ## Workflows
 
@@ -14,6 +14,7 @@ Workflows 01-08 are native Horus ports of the [atomate2](https://github.com/mate
 | 06 | [w06-mlff-mpmorph](w06-mlff-mpmorph/) | MPMorph Amorphous Structures | [atomate2 `MPMorphMLFFMDMaker`](https://github.com/materialsproject/atomate2) (BSD) |
 | 07 | [w07-mlff-approxneb](w07-mlff-approxneb/) | ApproxNEB Ion Migration | [atomate2 `ForceFieldApproxNebFromEndpointsMaker`](https://github.com/materialsproject/atomate2) (BSD) |
 | 08 | [w08-mlff-relax-screen](w08-mlff-relax-screen/) | Relax and Stability Screen | [atomate2 force-field jobs](https://github.com/materialsproject/atomate2) (BSD) |
-| 09 | [w09-xrd-batch](w09-xrd-batch/) | XRD Batch | [Praxis](https://github.com/zmtsikriteas/praxis) `analyse_xrd` building blocks (MIT) |
-| 10 | [w10-battery-cycling-batch](w10-battery-cycling-batch/) | Battery Cycling Batch | [Praxis](https://github.com/zmtsikriteas/praxis) `battery_cycling` (MIT) |
-| 11 | [w11-eis-circuit-fit-sweep](w11-eis-circuit-fit-sweep/) | EIS Circuit Fit Sweep | [impedance.py](https://github.com/ECSHackWeek/impedance.py) (MIT) |
+| 09 | [w09-lammps-eam-temperature-sweep](w09-lammps-eam-temperature-sweep/) | LAMMPS EAM Temperature Sweep | [LAMMPS](https://www.lammps.org) (GPL-2.0) |
+| 10 | [w10-xrd-batch](w10-xrd-batch/) | XRD Batch | [Praxis](https://github.com/zmtsikriteas/praxis) `analyse_xrd` building blocks (MIT) |
+| 11 | [w11-battery-cycling-batch](w11-battery-cycling-batch/) | Battery Cycling Batch | [Praxis](https://github.com/zmtsikriteas/praxis) `battery_cycling` (MIT) |
+| 12 | [w12-eis-circuit-fit-sweep](w12-eis-circuit-fit-sweep/) | EIS Circuit Fit Sweep | [impedance.py](https://github.com/ECSHackWeek/impedance.py) (MIT) |

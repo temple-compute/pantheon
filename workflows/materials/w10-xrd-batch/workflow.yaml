@@ -101,7 +101,7 @@ tasks:
   - kind: horus_map
     id: analyse
     name: Analyse scans
-    description: Background, peak search, pseudo-Voigt fit per peak, d-spacing, Scherrer size, Williamson-Hall and a figure.
+    description: Background, peak search, Kα1/Kα2 doublet fit per peak, d-spacing, Scherrer size, gated Williamson-Hall and a figure.
     over:
       input_id: scans
       as: item
