@@ -1,0 +1,228 @@
+kind: horus_workflow
+name: vLLM Batch Generation
+# Offline batch generation with vLLM 0.35 over a prompts JSONL:
+# split into shards -> [map] LLM.chat per shard on one L4 GPU, optional JSON
+# schema -> outputs in input order, stats per shard and an HTML report.
+
+# --- reusable blocks -------------------------------------------------------
+# environment_dir is resolved against <target dir>/<task id>/<execution id>/,
+# so ../../ puts the env at the target's root, where every map clone shares it.
+# vLLM 0.35.0 pins torch 2.14.0 and its PyPI wheels target CUDA 13, which
+# needs an NVIDIA driver R580 or newer.
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w82"
+  python: "3.12"
+  requirements:
+    - "vllm==0.35.0"
+
+_small: &small
+  cpus: 1
+  memory_gb: 2
+  walltime: "00:05:00"
+
+_stdlib: &stdlib
+  kind: shell
+
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4
+# with 24 GB). The map's clones share that node and its one GPU, so they run
+# one after another. To run on this machine instead, set `node` to
+# `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: g6.xlarge}
+
+_target: &target
+  ref: node
+
+artifacts:
+  - id: prompts
+    name: Prompts (JSONL)
+    description: >-
+      One JSON object per line: {"id": "...", "prompt": "..."} for one user
+      turn, or {"id": "...", "messages": [...]} for a chat ending with a user
+      turn. The sample is 48 customer messages to a city bike-share service.
+    kind: file
+    path: examples/prompts.jsonl
+
+  - id: system_prompt
+    name: System prompt
+    description: Put in front of every chat that does not start with a system message. Leave empty for none.
+    kind: string
+    path: params/system_prompt.txt
+    value: >-
+      You triage customer messages for a city bike-share service. Reply with
+      JSON only. sentiment: positive, neutral or negative. topic: billing
+      (charges, refunds, passes, prices, promo codes), bike_condition (a
+      faulty bike), app (the app or its payments screen failing), account
+      (login, plans, personal data, settings), stations (docks and bike
+      availability), safety (an injury or a danger to riders), feature_request
+      (a suggestion), praise (thanks or compliments), other. urgency: high
+      when someone is hurt or at risk or money was taken wrongly, medium when
+      a service problem needs action, low otherwise. summary: one sentence.
+
+  - &output_format
+    id: output_format
+    name: Output format
+    kind: choice
+    path: params/output_format.json
+    value: json
+    options:
+      - {value: json, label: JSON that follows the schema}
+      - {value: text, label: Free text}
+
+  - id: schema
+    name: JSON schema
+    description: The JSON schema every reply must follow when the output format is JSON.
+    kind: file
+    path: examples/schema.json
+
+  - id: model_name
+    name: Model
+    description: Hugging Face id of an instruct model with a chat template that vLLM supports.
+    kind: string
+    path: params/model_name.txt
+    value: Qwen/Qwen2.5-1.5B-Instruct
+
+  - id: num_shards
+    name: Shards
+    description: Prompts are split into this many shards, one map clone each.
+    kind: number
+    path: params/num_shards.json
+    value: 2
+    min: 1
+    max: 64
+    step: 1
+
+  - id: max_tokens
+    name: Max reply tokens
+    description: Longest reply per prompt; a reply cut here counts as a failure.
+    kind: number
+    path: params/max_tokens.json
+    value: 256
+    min: 1
+    max: 32768
+    step: 1
+
+  - id: temperature
+    name: Temperature
+    description: 0 is greedy decoding.
+    kind: number
+    path: params/temperature.json
+    value: 0
+    min: 0
+    max: 2
+    step: 0.05
+
+  - id: max_model_len
+    name: Context length
+    description: Prompt plus reply, in tokens. vLLM sizes its KV cache for it; keep it close to what the prompts need.
+    kind: number
+    path: params/max_model_len.json
+    value: 4096
+    min: 256
+    max: 131072
+    step: 256
+
+  - id: seed
+    name: Seed
+    kind: number
+    path: params/seed.json
+    value: 0
+    min: 0
+    max: 1000000
+    step: 1
+
+tasks:
+  - kind: horus_task
+    id: split
+    name: Check and split prompts
+    description: Checks every JSONL row, adds the system prompt and writes the shards in input order.
+    inputs:
+      - {id: prompts, name: Prompts (JSONL), kind: file, path: examples/prompts.jsonl}
+      - {id: system_prompt, name: System prompt, kind: string, path: params/system_prompt.txt}
+      - {id: num_shards, name: Shards, kind: number, path: params/num_shards.json}
+    outputs:
+      - {id: shards, name: Shards, kind: folder, path: shards/}
+    resources: *small
+    executor: *stdlib
+    runtime:
+      kind: python_script
+      script: scripts/vllm_batch.py
+      python: python3 # stdlib only; GPU nodes have no bare `python`
+      args: split --prompts ${prompts} --system_prompt ${system_prompt} --num_shards ${num_shards} --out ${shards}
+    target: *target
+
+  # One clone per shard; ${generated} is the clone's slot dir (generated/<slot>/).
+  - kind: horus_map
+    id: generate
+    name: Generate with vLLM
+    description: Loads the model once per shard and runs every prompt of the shard through LLM.chat in one call.
+    over:
+      input_id: shards
+      as: shard
+    max_concurrency: 1 # one L4 on the node
+    inputs:
+      - {id: shards, name: Shards, kind: folder, path: shards/}
+      - {id: model_name, name: Model, kind: string, path: params/model_name.txt}
+      - *output_format
+      - {id: schema, name: JSON schema, kind: file, path: examples/schema.json}
+      - {id: max_tokens, name: Max reply tokens, kind: number, path: params/max_tokens.json}
+      - {id: temperature, name: Temperature, kind: number, path: params/temperature.json}
+      - {id: max_model_len, name: Context length, kind: number, path: params/max_model_len.json}
+      - {id: seed, name: Seed, kind: number, path: params/seed.json}
+    outputs:
+      - {id: generated, name: Outputs per shard, kind: folder, path: generated/}
+    resources:
+      cpus: 4
+      gpus: 1
+      memory_gb: 12
+      walltime: "00:20:00" # the first clone also builds the environment and downloads the model
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/vllm_batch.py
+      args: >-
+        generate --shard ${shard} --model_name ${model_name}
+        --output_format ${output_format} --schema ${schema}
+        --max_tokens ${max_tokens} --temperature ${temperature}
+        --max_model_len ${max_model_len} --seed ${seed} --out ${generated}
+    target: *target
+
+  - kind: horus_task
+    id: merge
+    name: Merge and report
+    description: Puts the outputs back in input order and writes the stats per shard and one HTML report.
+    inputs:
+      - {id: generated, name: Outputs per shard, kind: folder, path: generated/}
+    outputs:
+      - {id: outputs, name: Outputs (JSONL), kind: file, path: results/outputs.jsonl}
+      - {id: stats, name: Stats, kind: file, path: results/stats.json}
+      - {id: report_html, name: Report, kind: file, path: results/report.html}
+    resources: *small
+    executor: *stdlib
+    runtime:
+      kind: python_script
+      script: scripts/vllm_batch.py
+      python: python3 # stdlib only
+      args: merge --results ${generated} --outputs ${outputs} --stats ${stats} --report ${report_html}
+    target: *target
+
+edges:
+  - {source: artifact-prompts, source_output: prompts, target: split, target_input: prompts}
+  - {source: artifact-system_prompt, source_output: system_prompt, target: split, target_input: system_prompt}
+  - {source: artifact-num_shards, source_output: num_shards, target: split, target_input: num_shards}
+  - {source: split, source_output: shards, target: generate, target_input: shards}
+  - {source: artifact-model_name, source_output: model_name, target: generate, target_input: model_name}
+  - {source: artifact-output_format, source_output: output_format, target: generate, target_input: output_format}
+  - {source: artifact-schema, source_output: schema, target: generate, target_input: schema}
+  - {source: artifact-max_tokens, source_output: max_tokens, target: generate, target_input: max_tokens}
+  - {source: artifact-temperature, source_output: temperature, target: generate, target_input: temperature}
+  - {source: artifact-max_model_len, source_output: max_model_len, target: generate, target_input: max_model_len}
+  - {source: artifact-seed, source_output: seed, target: generate, target_input: seed}
+  - {source: generate, source_output: generated, target: merge, target_input: generated}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
