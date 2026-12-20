@@ -8,7 +8,7 @@ Boltzmann-weighted conformer ensembles for a folder of molecules: CREST at GFN-F
 
 ## Overview
 
-Runs a [CREST](https://github.com/crest-lab/crest) 3.0.2 iMTD-GC conformer search at GFN-FF for every molecule, one parallel task per molecule, then re-optimises the lowest GFN-FF conformers with [xtb](https://github.com/grimme-lab/xtb) 6.8.0 GFN2-xTB in the chosen ALPB solvent, removes duplicates with CREGEN and computes Boltzmann weights. CREST 3.0.2 refuses the one-step `--gfn2//gfnff` mode without `--legacy`, so the reranking is done with the `xtb` binary, one thread per conformer. The workflow has 3 tasks.
+Runs a [CREST](https://github.com/crest-lab/crest) 3.0.2 iMTD-GC conformer search at GFN-FF for every molecule, one parallel task per molecule, then re-optimises the lowest GFN-FF conformers with [xtb](https://github.com/grimme-lab/xtb) 6.8.0 GFN2-xTB in the chosen ALPB solvent, removes duplicates with CREGEN and computes Boltzmann weights. The workflow has 3 tasks.
 
 ## Pipeline
 
@@ -34,7 +34,7 @@ summary  one row per molecule, ranked conformers per molecule     ──► resu
 | `molecules` | `examples/molecules/` | Folder of XYZ files |
 | `solvent` | `toluene` | ALPB solvent for the search and the reranking, or `none` for gas phase |
 | `mode` | `full` | CREST search depth: `full` iMTD-GC, `quick`, `squick` or `mquick` |
-| `ewin` | 6 | Energy window (kcal/mol) for the CREST search and for CREGEN |
+| `ewin` | 6 | Energy window (kcal/mol) for the CREST search and for CREGEN, in every search depth |
 | `max_rerank` | 20 | Lowest GFN-FF conformers re-optimised with GFN2-xTB |
 | `temperature` | 298.15 | Temperature (K) for the Boltzmann weights |
 
