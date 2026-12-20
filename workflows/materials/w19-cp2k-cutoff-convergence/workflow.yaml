@@ -1,0 +1,292 @@
+kind: horus_workflow
+name: CP2K Cutoff Convergence
+# Structures -> [map] one CP2K energy and forces run per CUTOFF at a fixed
+# REL_CUTOFF -> the cheapest CUTOFF within the thresholds -> [map] one run per
+# REL_CUTOFF at that CUTOFF -> energy, force and multigrid tables against the
+# densest setting, and the recommended CUTOFF and REL_CUTOFF.
+
+# --- reusable blocks -------------------------------------------------------
+# Every task runs on one managed node that Temple Compute OS provisions for
+# the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
+# 16 GiB) runs one point at a time on two MPI ranks, one per physical core.
+# To run on this machine instead, set `node` to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  node: {kind: terraform, instance_type: m7i.xlarge}
+
+# One conda env (CP2K 2026.2 MPICH build and ASE from conda-forge) shared by
+# every task and map clone. environment_dir resolves against
+# <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+_cp2k: &cp2k
+  kind: conda_python_environment
+  conda: micromamba
+  environment_file: conda_env.yaml
+  environment_dir: "../../.horus_conda_env_w87"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+
+artifacts:
+  - id: structures
+    name: Structures
+    description: Folder of periodic structures (CIF, POSCAR or extended XYZ), up to 64 atoms each; a <name>.json next to a file sets its own kspacing, smearing, electronic_temperature, basis_set or potential.
+    kind: folder
+    path: examples/structures/
+
+  - &cutoffs
+    id: cutoffs
+    name: CUTOFF values (Ry)
+    description: Finest-grid cutoffs to test at the fixed REL_CUTOFF, separated by spaces or commas; the largest is the reference.
+    kind: string
+    path: params/cutoffs.txt
+    value: 100 150 200 300 400 500 600 800 1000
+    max_length: 200
+
+  - &rel_cutoff
+    id: rel_cutoff
+    name: REL_CUTOFF of the CUTOFF sweep (Ry)
+    kind: number
+    path: params/rel_cutoff.json
+    value: 60
+    min: 10
+    max: 200
+    step: 5
+
+  - &rel_cutoffs
+    id: rel_cutoffs
+    name: REL_CUTOFF values (Ry)
+    description: Values tested at the chosen CUTOFF; the largest is the reference.
+    kind: string
+    path: params/rel_cutoffs.txt
+    value: 20 30 40 50 60 80 100
+    max_length: 200
+
+  - &ngrids
+    id: ngrids
+    name: NGRIDS
+    kind: number
+    path: params/ngrids.json
+    value: 4
+    min: 1
+    max: 8
+    step: 1
+
+  - &kspacing
+    id: kspacing
+    name: k-point spacing (1/Å)
+    description: Largest distance between k-points, 2π included, for a Monkhorst-Pack mesh; 0 runs at Γ only. Γ only without smearing uses OT, everything else diagonalization.
+    kind: number
+    path: params/kspacing.json
+    value: 0.3
+    min: 0
+    max: 2
+    step: 0.01
+
+  - &smearing
+    id: smearing
+    name: Fermi-Dirac smearing
+    description: On for metals and small-gap systems; a <name>.json next to a structure overrides it.
+    kind: choice
+    path: params/smearing.json
+    value: "off"
+    options:
+      - {value: "off", label: "Off (insulators)"}
+      - {value: "on", label: "On (metals)"}
+
+  - &electronic_temperature
+    id: electronic_temperature
+    name: Electronic temperature (K)
+    kind: number
+    path: params/electronic_temperature.json
+    value: 300
+    min: 10
+    max: 5000
+    step: 10
+
+  - &basis_set
+    id: basis_set
+    name: Basis set
+    description: A basis-set name in CP2K's BASIS_MOLOPT file that exists for every element (DZVP-MOLOPT-SR-GTH covers most of the periodic table); used with the GTH-PBE potentials and PBE.
+    kind: string
+    path: params/basis_set.txt
+    value: DZVP-MOLOPT-SR-GTH
+    max_length: 40
+
+  - &e_tol
+    id: e_tol
+    name: Energy threshold (meV/atom)
+    kind: number
+    path: params/e_tol.json
+    value: 1
+    min: 0.01
+    max: 50
+    step: 0.01
+
+  - &f_tol
+    id: f_tol
+    name: Force threshold (meV/Å)
+    kind: number
+    path: params/f_tol.json
+    value: 5
+    min: 0.1
+    max: 500
+    step: 0.1
+
+tasks:
+  - kind: horus_task
+    id: setup
+    name: CUTOFF points
+    description: Reads the structures and writes one point per CUTOFF value at the fixed REL_CUTOFF.
+    inputs:
+      - {id: structures, name: Structures, kind: folder, path: examples/structures/}
+      - *cutoffs
+      - *rel_cutoff
+      - *rel_cutoffs
+      - *ngrids
+      - *kspacing
+      - *smearing
+      - *electronic_temperature
+      - *basis_set
+      - *e_tol
+      - *f_tol
+    outputs:
+      - {id: cutoff_points, name: CUTOFF points, kind: folder, path: cutoff_points/}
+      - {id: sweep_setup, name: Sweep setup, kind: file, path: results/setup.json}
+    resources:
+      cpus: 1
+      memory_gb: 2
+      walltime: "00:01:30"
+    executor: *cp2k
+    runtime:
+      kind: python_script
+      script: scripts/cp2k_sweep.py
+      args: >-
+        setup --structures ${structures} --cutoffs ${cutoffs} --rel-cutoff ${rel_cutoff}
+        --rel-cutoffs ${rel_cutoffs} --ngrids ${ngrids} --kspacing ${kspacing}
+        --smearing ${smearing} --electronic-temperature ${electronic_temperature}
+        --basis-set ${basis_set} --e-tol ${e_tol} --f-tol ${f_tol}
+        --out-points ${cutoff_points} --out-setup ${sweep_setup}
+    target: {ref: node}
+
+  # One clone per file in cutoff_points/. ${cutoff_runs} is the clone's own slot dir.
+  - kind: horus_map
+    id: cutoff_sweep
+    name: CP2K per CUTOFF
+    description: One CP2K energy and forces run at each CUTOFF value.
+    over:
+      input_id: points_in
+      as: item
+    slot_names: item
+    max_concurrency: 1
+    on_item_failure: drop  # a crashed point becomes a missing row, not a failed run
+    inputs:
+      - {id: points_in, name: CUTOFF points, kind: folder, path: cutoff_points/}
+    outputs:
+      - {id: cutoff_runs, name: CUTOFF runs, kind: folder, path: cutoff_runs/}
+    resources:
+      cpus: 2
+      memory_gb: 6
+      walltime: "00:03:00"
+    executor: *cp2k
+    runtime:
+      kind: python_script
+      script: scripts/cp2k_sweep.py
+      args: run --point ${item} --np ${task.resources.cpus} --out ${cutoff_runs}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: pick
+    name: Choose CUTOFF
+    description: Picks the cheapest CUTOFF within the thresholds and writes one point per REL_CUTOFF value at it.
+    inputs:
+      - {id: cutoff_in, name: CUTOFF runs, kind: folder, path: cutoff_runs/}
+      - {id: sweep_setup, name: Sweep setup, kind: file, path: results/setup.json}
+    outputs:
+      - {id: rel_points, name: REL_CUTOFF points, kind: folder, path: rel_points/}
+      - {id: cutoff_pick, name: Chosen CUTOFF, kind: file, path: results/cutoff_pick.json}
+    resources:
+      cpus: 1
+      memory_gb: 2
+      walltime: "00:01:00"
+    executor: *cp2k
+    runtime:
+      kind: python_script
+      script: scripts/cp2k_sweep.py
+      args: pick --setup ${sweep_setup} --cutoff-runs ${cutoff_in} --out-points ${rel_points} --out-pick ${cutoff_pick}
+    target: {ref: node}
+
+  - kind: horus_map
+    id: rel_sweep
+    name: CP2K per REL_CUTOFF
+    description: One CP2K energy and forces run at each REL_CUTOFF value, at the chosen CUTOFF.
+    over:
+      input_id: points_in
+      as: item
+    slot_names: item
+    max_concurrency: 1
+    on_item_failure: drop  # a crashed point becomes a missing row, not a failed run
+    inputs:
+      - {id: points_in, name: REL_CUTOFF points, kind: folder, path: rel_points/}
+    outputs:
+      - {id: rel_runs, name: REL_CUTOFF runs, kind: folder, path: rel_runs/}
+    resources:
+      cpus: 2
+      memory_gb: 6
+      walltime: "00:03:00"
+    executor: *cp2k
+    runtime:
+      kind: python_script
+      script: scripts/cp2k_sweep.py
+      args: run --point ${item} --np ${task.resources.cpus} --out ${rel_runs}
+    target: {ref: node}
+
+  - kind: horus_task
+    id: report
+    name: Convergence report
+    inputs:
+      - {id: cutoff_in, name: CUTOFF runs, kind: folder, path: cutoff_runs/}
+      - {id: rel_in, name: REL_CUTOFF runs, kind: folder, path: rel_runs/}
+      - {id: sweep_setup, name: Sweep setup, kind: file, path: results/setup.json}
+      - {id: cutoff_pick, name: Chosen CUTOFF, kind: file, path: results/cutoff_pick.json}
+    outputs:
+      - {id: report, name: Convergence report, kind: file, path: results/report.html}
+      - {id: summary, name: Summary, kind: file, path: results/summary.csv}
+      - {id: recommended, name: Recommended settings, kind: file, path: results/recommended.json}
+      - {id: plot, name: Convergence plot, kind: file, path: results/convergence.png}
+    resources:
+      cpus: 1
+      memory_gb: 2
+      walltime: "00:01:00"
+    executor: *cp2k
+    runtime:
+      kind: python_script
+      script: scripts/cp2k_sweep.py
+      args: >-
+        report --setup ${sweep_setup} --pick ${cutoff_pick} --cutoff-runs ${cutoff_in} --rel-runs ${rel_in}
+        --out-csv ${summary} --out-json ${recommended} --out-png ${plot} --out-html ${report}
+    target: {ref: node}
+
+edges:
+  - {source: artifact-structures, source_output: structures, target: setup, target_input: structures}
+  - {source: artifact-cutoffs, source_output: cutoffs, target: setup, target_input: cutoffs}
+  - {source: artifact-rel_cutoff, source_output: rel_cutoff, target: setup, target_input: rel_cutoff}
+  - {source: artifact-rel_cutoffs, source_output: rel_cutoffs, target: setup, target_input: rel_cutoffs}
+  - {source: artifact-ngrids, source_output: ngrids, target: setup, target_input: ngrids}
+  - {source: artifact-kspacing, source_output: kspacing, target: setup, target_input: kspacing}
+  - {source: artifact-smearing, source_output: smearing, target: setup, target_input: smearing}
+  - {source: artifact-electronic_temperature, source_output: electronic_temperature, target: setup, target_input: electronic_temperature}
+  - {source: artifact-basis_set, source_output: basis_set, target: setup, target_input: basis_set}
+  - {source: artifact-e_tol, source_output: e_tol, target: setup, target_input: e_tol}
+  - {source: artifact-f_tol, source_output: f_tol, target: setup, target_input: f_tol}
+  - {source: setup, source_output: cutoff_points, target: cutoff_sweep, target_input: points_in}
+  - {source: cutoff_sweep, source_output: cutoff_runs, target: pick, target_input: cutoff_in}
+  - {source: setup, source_output: sweep_setup, target: pick, target_input: sweep_setup}
+  - {source: pick, source_output: rel_points, target: rel_sweep, target_input: points_in}
+  - {source: cutoff_sweep, source_output: cutoff_runs, target: report, target_input: cutoff_in}
+  - {source: rel_sweep, source_output: rel_runs, target: report, target_input: rel_in}
+  - {source: setup, source_output: sweep_setup, target: report, target_input: sweep_setup}
+  - {source: pick, source_output: cutoff_pick, target: report, target_input: cutoff_pick}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
