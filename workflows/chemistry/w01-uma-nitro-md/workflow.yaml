@@ -17,9 +17,11 @@ _env: &env
 # One L4-class GPU (Ampere or newer for Nitro). Each task sets its own
 # walltime, a little over the example's run on a fresh managed node (uv env
 # build and checkpoint download included): relax 2 min, md 12 min on an L4.
-# Managed nodes use it only for the launch estimate, which then lands close to
-# what a run bills; Slurm enforces it, so raise it there for bigger systems or
-# more steps.
+# Managed nodes use it only for the launch estimate, which for the example
+# lands close to what a run bills. The estimate never goes above walltime, so
+# raise it for bigger systems or more steps. Slurm enforces it, and a cold
+# Slurm target builds the env and fetches the checkpoint inside relax and md:
+# give both more room there.
 _gpu: &gpu
   cpus: 4
   gpus: 1
