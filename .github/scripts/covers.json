@@ -68,6 +68,7 @@
  "workflows/materials/w15-xps-batch": {"text": ["W-83 · MATERIALS", "XPS Batch", "vamas · Shirley"], "photo": "photo-1631725298222-cd21241ab2ec"},
  "workflows/materials/w16-vibrational-spectra-batch": {"text": ["W-84 · MATERIALS", "Raman and IR", "Batch", "SpectroChemPy · pybaselines"], "photo": "photo-1651600859306-76b5d0d67f16"},
  "workflows/materials/w17-thermal-analysis-batch": {"text": ["W-85 · MATERIALS", "Thermal Analysis", "Batch", "pyngb · DSC · TGA"], "photo": "photo-1727517786809-10037f510e21"},
+ "workflows/materials/w18-qe-bands-dos": {"text": ["W-86 · MATERIALS", "QE Bands", "and DOS", "Quantum ESPRESSO · SSSP · SeeK-path"], "photo": "photo-1672307613484-3254a04651fd"},
  "workflows/materials/w19-cp2k-cutoff-convergence": {"text": ["W-87 · MATERIALS", "CP2K Cutoff", "Convergence", "CP2K · Quickstep · ASE"], "photo": "photo-1675044794037-9262cedb6d5d"},
  "workflows/nf-core-ports/w01-demo": {"text": ["W-48 · NF-CORE", "nf-core/demo", "Read QC", "FastQC · seqtk · MultiQC"], "logo": "nf-core", "photo": "photo-1606206591513-adbfbdd7a177"},
  "workflows/nf-core-ports/w02-rnaseq": {"text": ["W-49 · NF-CORE", "nf-core/rnaseq", "RNA-seq", "STAR · Salmon · RSeQC · MultiQC"], "logo": "nf-core", "photo": "photo-1633167606207-d840b5070fc2", "rotate": 90},
