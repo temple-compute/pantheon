@@ -1,7 +1,8 @@
 """XPS batch steps: analyse every region of one VAMAS file, then summarise every file.
 
 Each block of a VAMAS (.vms) file is read with the `vamas` package. Intensities
-become counts per second (counts / (dwell time x scans)); a kinetic-energy axis
+become counts per second (counts / (dwell time x scans)) unless the variable's unit is
+already `c/s`; a kinetic-energy axis
 becomes binding energy (source energy - KE). The energy scale is shifted by the
 calibration chosen: `file` uses the CasaXPS line `Calib M = <measured> A =
 <actual> BE ADD` stored in the block comment (the stored axis is never
@@ -11,12 +12,15 @@ background over the CasaXPS region limits when the file has them, else over the
 whole block, the background-subtracted area, the position and FWHM of the
 largest peak and a figure. Atomic % only from relative sensitivity factors
 (RSFs) the file's CasaXPS regions carry or the user gives; no RSF library ships
-with this flow.
+with this flow. When the block carries a Transmission variable, the areas used for
+atomic % are transmission-corrected (net counts divided by the transmission channel
+by channel, as CasaXPS does for the RSFs it stores); otherwise the summary says so.
+Hidden files and files that cannot be read become skipped rows.
 
 Usage:
     xps.py analyse --file FILE --out DIR [--background shirley|linear] [--calibration file|c1s|none]
                    [--c1s-be 284.8] [--rsf 'C1s=0.278;O1s=0.78'] [--style nature]
-    xps.py summary --results DIR --out-csv FILE --out-figure FILE [--style nature]
+    xps.py summary --results DIR --out-csv FILE --out-figure FILE [--runs DIR] [--style nature]
     xps.py --selftest
 """
 
@@ -24,7 +28,6 @@ import argparse
 import csv
 import json
 import re
-import sys
 from pathlib import Path
 
 import matplotlib
@@ -120,7 +123,9 @@ def read_blocks(path: Path):
             raise ValueError(f"{path.name} {b.block_identifier}: x axis '{b.x_label}' is not kinetic or binding energy")
         dwell = float(b.signal_collection_time or 0)
         scans = int(b.num_scans_to_compile_block or 1) or 1
-        cps = y / (dwell * scans) if dwell > 0 else y
+        y_unit = (cv[0].unit or "").strip().lower()
+        per_s = y_unit == "c/s"  # already a rate: no dwell x scans division
+        cps = y / (dwell * scans) if dwell > 0 and not per_s else y
         trans = np.asarray(cv[1].y_values, float) if len(cv) > 1 and "trans" in (cv[1].label or "").lower() else None
         comment = b.block_comment or ""
         calib = CALIB_RE.search(comment)
@@ -132,7 +137,7 @@ def read_blocks(path: Path):
             "id": b.block_identifier.strip(), "species": species, "transition": transition, "wide": bool(wide),
             "be_raw": be, "cps": cps, "transmission": trans, "kinetic": "kinetic" in label, "hv": hv,
             "pass_energy": b.analyzer_pass_energy_or_retard_ratio_or_mass_res, "dwell_s": dwell, "scans": scans,
-            "units": "counts/s" if dwell > 0 else "as stored",
+            "units": "counts/s" if dwell > 0 or per_s else f"as stored ({y_unit or 'no unit'})",
             "calib": (float(calib.group(1)), float(calib.group(2))) if calib else None,
             "region": region, "components": COMP_RE.findall(comment),
             "smoothing_note": "Sm " in comment,
@@ -198,7 +203,7 @@ def analyse(path: Path, out: Path, background: str, calibration: str, c1s_be: fl
         row = {"block": blk["id"], "region": name, "pass_energy_eV": blk["pass_energy"], "scans": blk["scans"],
                "dwell_s": blk["dwell_s"], "points": int(be_all.size), "units": blk["units"],
                "shift_eV": round(bshift, 4), "background": background, "window": "", "be_low": None, "be_high": None,
-               "area": None, "transmission_mean": None, "peak_be": None, "fwhm_eV": None, "rsf": None, "rsf_source": "",
+               "area": None, "area_tc": None, "transmission_mean": None, "peak_be": None, "fwhm_eV": None, "rsf": None, "rsf_source": "",
                "file_components": "", "flags": []}
         if blk["wide"]:
             row["window"] = "survey: no background"
@@ -232,6 +237,8 @@ def analyse(path: Path, out: Path, background: str, calibration: str, c1s_be: fl
                    peak_be=round(pos, 3), fwhm_eV=round(fwhm, 3) if fwhm else None)
         if t_all is not None:
             row["transmission_mean"] = round(float(t_all[sel].mean()), 5)
+            if (t_all[sel] > 0).all():
+                row["area_tc"] = round(float(np.trapezoid(net / t_all[sel], be)), 3)
         step = float(np.median(np.diff(be)))
         noise = float(np.std(np.diff(y)) / np.sqrt(2))
         i_max = int(np.argmax(net))
@@ -258,6 +265,8 @@ def analyse(path: Path, out: Path, background: str, calibration: str, c1s_be: fl
             row["flags"].append("CasaXPS processing history lists smoothing; the stored data are unsmoothed")
         rows.append(row)
         curves[blk["id"]] = (name, be_all, y_all, (be, bg), row)
+    tc = all(r["area_tc"] is not None for r in rows if r["rsf"] and r["area"] and r["area"] > 0)
+    survey_t = {b["id"]: b["transmission"][np.argsort(b["be_raw"])] for b in blocks if b["wide"] and b["transmission"] is not None}
 
     # Atomic % from the regions with an RSF, one region per element (the first one).
     quant, seen = [], set()
@@ -271,15 +280,20 @@ def analyse(path: Path, out: Path, background: str, calibration: str, c1s_be: fl
             quant.append(r)
     missing = [r["region"] for r in rows if r["region"] != "survey" and r["area"] and not r["rsf"]]
     atomic = []
+    akey = "area_tc" if tc else "area"
     if quant:
-        tot = sum(r["area"] / r["rsf"] for r in quant)
+        tot = sum(r[akey] / r["rsf"] for r in quant)
         for r in quant:
-            atomic.append({"region": r["region"], "area": r["area"], "rsf": r["rsf"], "rsf_source": r["rsf_source"],
-                           "atomic_pct": round(100 * r["area"] / r["rsf"] / tot, 2)})
+            atomic.append({"region": r["region"], akey: r[akey], "rsf": r["rsf"], "rsf_source": r["rsf_source"],
+                           "atomic_pct": round(100 * r[akey] / r["rsf"] / tot, 2)})
         # Same windows on the survey, when there is one.
-        surveys = [c for c in curves.values() if c[0] == "survey"]
+        surveys = [(k, c) for k, c in curves.items() if c[0] == "survey"]
+        if surveys and tc and not (surveys[0][0] in survey_t and (survey_t[surveys[0][0]] > 0).all()):
+            surveys = []  # no transmission on the survey: no like-for-like cross-check
         if surveys:
-            _, sbe, sy, _, _ = surveys[0]
+            sid, (_, sbe, sy, _, _) = surveys[0]
+            if tc:
+                sy = sy / survey_t[sid]
             sv = {}
             for r in quant:
                 # survey peaks are broader (higher pass energy): widen each window and use one end channel per side
@@ -287,7 +301,7 @@ def analyse(path: Path, out: Path, background: str, calibration: str, c1s_be: fl
                 bg = None
                 if sel.sum() >= 5:
                     bg = shirley(sbe[sel], sy[sel], n_end=1) if background == "shirley" else linear(sbe[sel], sy[sel], n_end=1)
-                a = float(np.trapezoid(sy[sel] - bg, sbe[sel])) if bg is not None else 0.0
+                a = float(np.trapezoid(sy[sel] - bg, sbe[sel])) if bg is not None else 0.0  # sy is transmission-corrected when tc
                 if a <= 0:
                     flags.append(f"no survey atomic %: the {r['region']} window does not reach the background on the survey")
                     sv = {}
@@ -296,9 +310,11 @@ def analyse(path: Path, out: Path, background: str, calibration: str, c1s_be: fl
             stot = sum(sv.values())
             for row in atomic:
                 row["survey_atomic_pct"] = round(100 * sv[row["region"]] / stot, 2) if sv else None
-    quant_note = ("atomic % = (area / RSF) normalised over the regions listed; no transmission or escape-depth correction "
-                  "is applied, so use RSFs defined for uncorrected areas (divide each area by transmission_mean first "
-                  "if yours assume transmission-corrected areas)") if atomic else (
+    quant_note = (("atomic % = (transmission-corrected area / RSF) normalised over the regions listed: net counts divided "
+                   "by the file's Transmission variable channel by channel, the convention of RSFs stored by CasaXPS; no "
+                   "escape-depth correction") if tc else
+                  ("atomic % = (area / RSF) normalised over the regions listed; the file has no Transmission variable, so "
+                   "the areas are not transmission-corrected: use RSFs defined for uncorrected areas")) if atomic else (
                   "areas only: the file has no RSFs and none were given; atomic % needs the RSF set of the instrument")
     if atomic and any(a.get("survey_atomic_pct") is not None for a in atomic):
         flags.append("survey atomic % uses the high-resolution windows widened by 2 eV on the coarser survey: a cross-check only")
@@ -347,24 +363,53 @@ def analyse(path: Path, out: Path, background: str, calibration: str, c1s_be: fl
     print(json.dumps({k: summary[k] for k in ("file", "calibration", "quantification", "flags")}))
 
 
-def summary(results: Path, out_csv: Path, out_fig: Path, style: str):
-    files = sorted(results.glob("*/summary.json"))
-    if not files:
-        raise SystemExit(f"no per-file results under {results}")
+def analyse_or_skip(path: Path, out: Path, *args):
+    """Analyse one file; a file that cannot be read becomes a skipped row instead of failing the run."""
+    if path.name.startswith(".") or not path.is_file():
+        reason = "hidden file" if path.name.startswith(".") else "not a file"
+    elif path.suffix.lower() != ".vms":
+        reason = "not a VAMAS .vms file"
+    else:
+        try:
+            return analyse(path, out, *args)
+        except Exception as e:  # noqa: BLE001 - any unreadable file is reported, not fatal
+            reason = f"{type(e).__name__}: {e}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "summary.json").write_text(json.dumps({"file": path.name, "skipped": reason}, indent=1))
+    print(f"skipped {path.name}: {reason}")
+
+
+FIELDS = ["file", "region", "block", "peak_be", "fwhm_eV", "area", "area_tc", "rsf", "atomic_pct", "shift_eV", "background", "window",
+          "region_flags", "file_flags", "calibration"]
+
+
+def summary(results: Path, out_csv: Path, out_fig: Path, style: str, runs: Path | None = None):
+    files = sorted(results.glob("*/summary.json")) if results.is_dir() else []
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     out_fig.parent.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows, seen, done = [], set(), []
     for f in files:
         s = json.loads(f.read_text())
+        seen.add(s["file"])
+        if s.get("skipped"):
+            rows.append({k: "" for k in FIELDS} | {"file": s["file"], "file_flags": f"skipped: {s['skipped']}"})
+            continue
+        done.append(f)
         regions = list(csv.DictReader((f.parent / "regions.csv").open()))
         at = {a["region"]: a["atomic_pct"] for a in s["atomic_percent"]}
         for r in regions:
             rows.append({"file": s["file"], "region": r["region"], "block": r["block"], "peak_be": r["peak_be"],
-                         "fwhm_eV": r["fwhm_eV"], "area": r["area"], "rsf": r["rsf"], "atomic_pct": at.get(r["region"], ""),
+                         "fwhm_eV": r["fwhm_eV"], "area": r["area"], "area_tc": r.get("area_tc", ""), "rsf": r["rsf"], "atomic_pct": at.get(r["region"], ""),
                          "shift_eV": r["shift_eV"], "background": r["background"], "window": r["window"],
                          "region_flags": r["flags"], "file_flags": "; ".join(s["flags"]), "calibration": s["calibration"]})
+    for f in sorted(runs.iterdir()) if runs and runs.is_dir() else []:
+        if f.name not in seen and not f.name.startswith("."):
+            rows.append({k: "" for k in FIELDS} | {"file": f.name, "file_flags": "skipped: analysis failed, see this item's log"})
+    if not rows:
+        raise SystemExit(f"no per-file results under {results}")
+    files = done
     with out_csv.open("w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w = csv.DictWriter(fh, fieldnames=FIELDS)
         w.writeheader()
         w.writerows(rows)
     apply_style(style)
@@ -420,15 +465,14 @@ if __name__ == "__main__":
     s.add_argument("--out-csv", type=Path, required=True)
     s.add_argument("--out-figure", type=Path, required=True)
     s.add_argument("--style", default="nature")
+    s.add_argument("--runs", type=Path, help="the input folder, to list files that produced no result")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
         selftest()
     elif args.cmd == "analyse":
-        if args.file.suffix.lower() != ".vms":
-            sys.exit(f"{args.file.name}: not a VAMAS .vms file")
-        analyse(args.file, args.out, args.background, args.calibration, args.c1s_be, args.rsf, args.style)
+        analyse_or_skip(args.file, args.out, args.background, args.calibration, args.c1s_be, args.rsf, args.style)
     elif args.cmd == "summary":
-        summary(args.results, args.out_csv, args.out_figure, args.style)
+        summary(args.results, args.out_csv, args.out_figure, args.style, args.runs)
     else:
         ap.error("give a command or --selftest")

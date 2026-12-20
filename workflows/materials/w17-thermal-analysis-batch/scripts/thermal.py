@@ -1,8 +1,8 @@
 """Thermal analysis batch steps: DSC and TGA events of one file, then summarise every file.
 
 Readers (chosen from the content, not the extension):
-- NETZSCH NGB (`.ngb-ss3`, `.ngb-sd3` ...) through pyngb: raw signals, DSC in uV and
-  mass in mg with no baseline (correction) file applied.
+- NETZSCH STA NGB files (`.ngb-ss3`, `.ngb-bs3`, `.ngb-ds3`) through pyngb: raw signals,
+  DSC in uV and mass in mg with no baseline (correction) file applied.
 - NETZSCH ASCII exports: `#KEY:value` metadata lines, a `##` column header; decimal
   mark and separator from `#DECIMAL` / `#SEPARATOR` when given, else sniffed.
 - TA Instruments TRIOS CSV exports: one block of columns per procedure segment, side by
@@ -14,11 +14,16 @@ The run is split into heating, cooling and isothermal segments from dT/dt; DSC
 events are analysed per heating or cooling segment and TGA on the heating part.
 
 DSC (heat flow in W/g, mW/mg or mW with a sample mass; uV gives temperatures only):
-peaks of the endothermic or exothermic signal above a prominence threshold; each peak
-gets a straight baseline between its limits (walking out past each steepest flank until the
-slope is below 10 % of it, at most 3 half widths from the peak), the peak temperature, the
-extrapolated onset (that baseline crossed with the tangent at the steepest point of
-the leading edge) and the enthalpy, the time integral of heat flow minus baseline.
+peaks of the endothermic or exothermic signal above a prominence threshold, found on a
+lightly smoothed copy (Savitzky-Golay over 0.5 K, at least 5 points; the window is in the
+output). Rejected: the flat stretch between two events of the other sign and the overshoot
+next to an opposite peak at least twice as strong. Each peak gets a straight baseline
+between its limits (walking out past each steepest flank until the slope is below 7 % of
+it, then up to one half width more before the peak and as far again after it, for the
+thermal-lag tail; never past the flattest point between it and a neighbouring peak, nor
+8 half widths from the peak). Peak temperature, baseline end points and the enthalpy (the
+time integral of heat flow minus baseline) come from the raw signal; the extrapolated
+onset is that baseline crossed with the tangent at the steepest point of the leading edge.
 Tg (heating segments): the largest endothermic step that is not a peak; tangents
 fitted over 10 K before and after the inflection, Tg = midpoint (half step height).
 
@@ -59,7 +64,10 @@ DTG_PROMINENCE = 0.05  # TGA steps: DTG peaks with at least 5 % of the largest D
 START_SKIP_K = 10.0  # peaks this close to the start of a ramp are the start-up transient
 TG_MIN_REL = 0.03  # a Tg step must be at least 3 % of the segment's signal range
 TG_CLEAR_K = 10.0  # a Tg step must be this far from any peak
-FLAT_REL = 0.10  # peak limits: the slope has fallen below 10 % of the steepest flank
+DETECT_SMOOTH_K = 0.5  # detection-only Savitzky-Golay window (at least 5 points); values come from the raw signal
+LIMIT_CAP_HW = 8.0  # peak limits: at most this many half widths out from the peak
+OPPOSITE_RATIO = 2.0  # a peak next to an opposite peak this many times stronger is its ringing, not an event
+FLAT_REL = 0.07  # peak limits: the slope has fallen below this fraction of the steepest flank
 
 
 # ---------- readers ----------
@@ -130,7 +138,9 @@ def read_netzsch_ascii(text: str):
     if "SAMPLE MASS /MG" in meta_lines:
         meta["sample_mass_mg"] = float(meta_lines["SAMPLE MASS /MG"].replace(",", "."))
     if "EXO" in meta_lines:
-        meta["exo_in_file"] = "up" if meta_lines["EXO"].strip().startswith("+") else "down"
+        sign = re.search(r"[-+]?\d+(?:\.\d+)?", meta_lines["EXO"])
+        if sign and float(sign.group()) != 0:
+            meta["exo_in_file"] = "up" if float(sign.group()) > 0 else "down"
     if "MTYPE" in meta_lines:
         meta["mtype"] = meta_lines["MTYPE"]
     return _columns(df, meta)
@@ -298,9 +308,10 @@ def _unique_T(T, *ys, descending=False):
     return (u, *out)
 
 
-def peak_limits(dy, i, lo, hi):
-    """Walk out from peak i past its steepest flank until the slope falls below 10 % of that flank's,
-    never beyond [lo, hi] (3 half widths at half height on each side)."""
+def peak_limits(dy, i, lo, hi, ext=(0, 0)):
+    """Walk out from peak i past its steepest flank until the slope falls below FLAT_REL of that flank's,
+    then up to ext more points (the tail of a sharp melt), never beyond [lo, hi]. Also says whether either walk
+    was stopped by [lo, hi] while the slope was still steep."""
     jl = lo + int(np.argmax(dy[lo : i + 1]))
     a = jl
     while a > lo and dy[a] > FLAT_REL * dy[jl]:
@@ -309,62 +320,130 @@ def peak_limits(dy, i, lo, hi):
     b = jr
     while b < hi and dy[b] < FLAT_REL * dy[jr]:
         b += 1
-    return a, b
+    cut = (a == lo and dy[a] > FLAT_REL * dy[jl], b == hi and dy[b] < FLAT_REL * dy[jr])
+    return max(lo, a - min(jl - a, ext[0])), min(hi, b + min(b - jr, ext[1])), cut
+
+
+def _fences(dy, spans, i, lo, hi):
+    """Narrow [lo, hi] to the flattest point between peak i and each neighbouring candidate peak."""
+    k = [n for n, sp in enumerate(spans) if sp[0] == i][0]
+    if k > 0:
+        r_prev = spans[k - 1][2]
+        s, e = int(np.ceil(r_prev)), int(np.floor(spans[k][1]))
+        f = s + int(np.argmin(np.abs(dy[s : e + 1]))) if e > s else (spans[k - 1][0] + i) // 2
+        lo = max(lo, f)
+    if k < len(spans) - 1:
+        l_next = spans[k + 1][1]
+        s, e = int(np.ceil(spans[k][2])), int(np.floor(l_next))
+        f = s + int(np.argmin(np.abs(dy[s : e + 1]))) if e > s else (spans[k + 1][0] + i) // 2
+        hi = min(hi, f)
+    return lo, hi
+
+
+def _gap(y, spans, o_idx, i, tol):
+    """True when peak i sits between two opposite peaks and does not rise above the line joining the
+    signal just outside them: the stretch between two events, not an event."""
+    left, right = o_idx[o_idx < i], o_idx[o_idx > i]
+    if not left.size or not right.size:
+        return False
+    sp = {k[0]: k[1:3] for k in spans}
+    (l1, r1), (l2, r2) = sp[int(left.max())], sp[int(right.min())]
+    pl = max(0, int(l1 - (r1 - l1)))
+    pr = min(len(y) - 1, int(np.ceil(r2 + (r2 - l2))))
+    return y[i] <= y[pl] + (y[pr] - y[pl]) * (i - pl) / (pr - pl) + tol
+
+
+def _light(y, x):
+    """Light smoothing for detection and slopes only: quadratic Savitzky-Golay over DETECT_SMOOTH_K, at least 5 points."""
+    step = float(np.median(np.abs(np.diff(x)))) or 1.0
+    win = max(5, int(round(DETECT_SMOOTH_K / step)) | 1)
+    if win >= len(y):
+        return np.asarray(y, float).copy(), 1, 0.0
+    return savgol_filter(y, win, 2), win, win * step
 
 
 def dsc_events(T, t_s, hf, endo_sign, min_pct, kind, find_tg=True):
-    """Peaks (endo and exo) and Tg on one monotonic segment; T ascending for heating."""
+    """Peaks (endo and exo) and Tg on one monotonic segment; T ascending for heating.
+
+    Candidates are found on a lightly smoothed curve; peak temperature, baseline end points and the
+    enthalpy come from the raw signal, the onset tangent from the lightly smoothed one."""
     T, t_s, hf = _unique_T(T, t_s, hf, descending=kind == "cooling")
-    sm = _sg(hf, T)
+    ls, win, win_K = _light(hf, T)
+    half = win // 2
     events = []
-    span = float(np.ptp(sm)) or 1.0
+    span = float(np.ptp(ls)) or 1.0
     cands = {}
     for sense, sign in (("endo", endo_sign), ("exo", -endo_sign)):
-        cands[sense] = find_peaks(sign * sm, prominence=min_pct / 100 * span, distance=5)[0]
+        idx, props = find_peaks(sign * ls, prominence=min_pct / 100 * span, distance=max(2, half))
+        hw = peak_widths(sign * ls, idx, rel_height=0.5)[0] / 2 if idx.size else np.array([])
+        cands[sense] = (idx, props["prominences"], hw)
+    # every candidate's half-height span (for the gap test and the fences between neighbouring events)
+    spans = []
     for sense, sign in (("endo", endo_sign), ("exo", -endo_sign)):
-        y = sign * sm
-        idx = cands[sense]
-        other = cands["exo" if sense == "endo" else "endo"]
-        if not idx.size:
+        idx = cands[sense][0]
+        if idx.size:
+            _, _, li_, ri_ = peak_widths(sign * ls, idx, rel_height=0.5)
+            spans += [(int(k), float(l_), float(r_), sense) for k, l_, r_ in zip(idx, li_, ri_)]
+    kept = []
+    for i, l_half, r_half, sense in spans:
+        sign = endo_sign if sense == "endo" else -endo_sign
+        o_idx, o_prom, o_hw = cands["exo" if sense == "endo" else "endo"]
+        p = cands[sense][1][list(cands[sense][0]).index(i)]
+        if abs(T[i] - T[0]) < START_SKIP_K:
+            continue  # start-up hook of the ramp, not an event
+        if _gap(sign * ls, spans, o_idx, i, 0.5 * min_pct / 100 * span):
+            continue  # the flat stretch between two events of the other sign, not an event
+        if ((np.abs(o_idx - i) <= 3 * o_hw + win) & (o_prom >= OPPOSITE_RATIO * p)).any():
+            continue  # overshoot next to a much stronger peak of the other sign
+        kept.append((i, l_half, r_half, sense))
+    kept.sort()
+    dls = np.gradient(ls)  # one slope for all fences, so neighbours share them
+    for i, l_half, r_half, sense in kept:
+        sign = endo_sign if sense == "endo" else -endo_sign
+        y = sign * ls
+        o_idx = np.array([k[0] for k in kept if k[3] != sense], int)
+        # slopes for the limit walk: smoothed over a third of this peak's width (at least the detection window)
+        w_pk = max(win, int(round((r_half - l_half) / 3)) | 1)
+        dy = np.gradient(savgol_filter(sign * hf, w_pk, 2) if w_pk < len(hf) else y)  # time order, so cooling walks the same way
+        lo = max(0, int(np.floor(i - LIMIT_CAP_HW * (i - l_half))))
+        hi = min(len(T) - 1, int(np.ceil(i + LIMIT_CAP_HW * (r_half - i))))
+        cap = (lo, hi)
+        lo, hi = _fences(dls, kept, i, lo, hi)
+        a, b, cut = peak_limits(dy, i, lo, hi, (int(round(i - l_half)), len(T)))  # a thermal-lag tail trails in time
+        capped = (cut[0] and lo == cap[0] and lo > 0) or (cut[1] and hi == cap[1] and hi < len(T) - 1)
+        shared = (cut[0] and lo != cap[0]) or (cut[1] and hi != cap[1])
+        if a < 1 or b > len(T) - 2 or b - a < 5:
             continue
-        dy = np.gradient(y)  # along the time order, so cooling segments walk the same way
-        _, _, li, ri = peak_widths(y, idx, rel_height=0.5)
-        for i, l_half, r_half in zip(idx, li, ri):
-            lo = max(0, int(np.floor(i - 3 * (i - l_half))))
-            hi = min(len(T) - 1, int(np.ceil(i + 3 * (r_half - i))))
-            if abs(T[i] - T[0]) < START_SKIP_K:
-                continue  # start-up hook of the ramp, not an event
-            a, b = peak_limits(dy, i, lo, hi)
-            capped = (a == lo and lo > 0 and dy[a] > FLAT_REL * dy[lo : i + 1].max()) or (
-                b == hi and hi < len(T) - 1 and dy[b] < FLAT_REL * dy[i : hi + 1].min())
-            if a < 1 or b > len(T) - 2 or b - a < 5:
+        m = max(3, (b - a) // 4)
+        if ((o_idx >= a - m) & (o_idx < i)).any() and ((o_idx > i) & (o_idx <= b + m)).any():
+            continue  # the gap between two events of the other sign, not an event
+        ya = float(np.mean(hf[max(0, a - half) : a + 1]))  # averaged on the outer side only
+        yb = float(np.mean(hf[b : b + half + 1]))
+        base = np.interp(T[a : b + 1], [T[a], T[b]], [ya, yb]) if T[b] != T[a] else np.full(b - a + 1, ya)
+        net = sign * (hf[a : b + 1] - base)
+        ip = max(a, i - half) + int(np.argmax(sign * hf[max(a, i - half) : min(b, i + half) + 1]))
+        # leading edge: before the peak in time order; tangent at its steepest point crossed with the baseline
+        lead = slice(a, i + 1)
+        slope = np.gradient(sign * ls[lead], T[lead])
+        j = a + int(np.argmax(np.abs(slope)))
+        m_t = np.gradient(ls, T)[j]
+        m_b = (yb - ya) / (T[b] - T[a]) if T[b] != T[a] else 0.0
+        onset = T[j] - (ls[j] - (ya + m_b * (T[j] - T[a]))) / (m_t - m_b) if m_t != m_b else np.nan
+        dh = float(np.trapezoid(net, t_s[a : b + 1])) if t_s is not None else np.nan
+        height = float(sign * (hf[ip] - base[ip - a]))
+        if find_tg and sense == "endo" and kind == "heating":
+            tg = tg_under_peak(T, ls, endo_sign, a, i, b, height)
+            if tg:
+                events.append(tg)
                 continue
-            base = np.interp(np.arange(a, b + 1), [a, b], [sm[a], sm[b]])
-            net = sign * (hf[a : b + 1] - base)
-            # leading edge: before the peak in time order
-            lead = slice(a, i + 1)
-            slope = np.gradient(sign * sm[lead], T[lead])
-            j = a + int(np.argmax(np.abs(slope)))
-            # tangent at j crossed with the baseline line
-            m_t = np.gradient(sm, T)[j]
-            m_b = (sm[b] - sm[a]) / (T[b] - T[a]) if T[b] != T[a] else 0.0
-            onset = T[j] - (sm[j] - (sm[a] + m_b * (T[j] - T[a]))) / (m_t - m_b) if m_t != m_b else np.nan
-            dh = float(np.trapezoid(net, t_s[a : b + 1])) if t_s is not None else np.nan
-            height = float(y[i] - sign * base[i - a])
-            m = max(3, (b - a) // 4)
-            if ((other >= a - m) & (other < i)).any() and ((other > i) & (other <= b + m)).any():
-                continue  # the gap between two events of the other sign, not an event
-            if find_tg and sense == "endo" and kind == "heating":
-                tg = tg_under_peak(T, sm, endo_sign, a, i, b, height)
-                if tg:
-                    events.append(tg)
-                    continue
-            events.append({"type": f"{sense} peak", "T_peak": round(float(T[i]), 2), "T_onset": round(float(onset), 2),
-                           "T_start": round(float(T[a]), 2), "T_end": round(float(T[b]), 2),
-                           "dH_J_per_g": round(abs(dh), 3) if np.isfinite(dh) else None, "height": float(f"{height:.4g}"),
-                           "note": "limit capped at 3 half widths: the event is broader, dH is a lower bound" if capped else ""})
+        events.append({"type": f"{sense} peak", "T_peak": round(float(T[ip]), 2), "T_onset": round(float(onset), 2),
+                       "T_start": round(float(T[a]), 2), "T_end": round(float(T[b]), 2),
+                       "dH_J_per_g": round(abs(dh), 3) if np.isfinite(dh) else None, "height": float(f"{height:.4g}"),
+                       "note": "; ".join(filter(None, [
+                           f"limit capped at {LIMIT_CAP_HW:g} half widths: the event is broader, dH is a lower bound" if capped else "",
+                           "runs into a neighbouring peak: split at the flattest point between them, dH approximate" if shared else ""]))})
     if kind == "heating" and find_tg:
-        tg = glass_transition(T, sm, endo_sign, events)
+        tg = glass_transition(T, ls, endo_sign, events)
         if tg:
             events.append(tg)
     events = sorted(events, key=lambda e: e.get("T_peak") or e.get("Tg_mid"))
@@ -372,6 +451,8 @@ def dsc_events(T, t_s, hf, endo_sign, min_pct, kind, find_tg=True):
         if max(e1["T_start"], e1["T_end"]) > min(e2["T_start"], e2["T_end"]):
             for e in (e1, e2):
                 e["note"] = "; ".join(filter(None, [e.get("note"), "overlaps a neighbouring event: limits and dH approximate"]))
+    for e in events:
+        e["detect_smoothing"] = f"{win} points ({win_K:.2g} K)"
     return events
 
 
@@ -436,7 +517,8 @@ def glass_transition(T, sm, endo_sign, events):
             "T_start": round(float(T[i - n]), 2), "T_end": round(float(T[i + n]), 2)}
 
 
-def tga_steps(T, mass_pct, min_loss):
+def tga_steps(T, mass_pct, min_loss, m0=None):
+    """Steps on one heating ramp; total loss, T5% and residue against m0, the mass at the run's first point."""
     T, m = _unique_T(T, mass_pct)
     ms = _sg(m, T)
     dtg = -_sg(m, T, deriv=1)  # %/K, positive for loss
@@ -457,9 +539,11 @@ def tga_steps(T, mass_pct, min_loss):
             steps.append({"T_dtg_peak": round(float(T[i]), 2), "T_onset": round(float(onset), 2),
                           "T_from": round(float(T[a]), 2), "T_to": round(float(T[b]), 2), "mass_loss_pct": round(loss, 3),
                           "dtg_max_pct_per_K": round(float(dtg[i]), 4)})
-    total = float(ms[0] - ms[-1])
-    t5 = T[np.argmax(ms <= ms[0] - 5)] if (ms <= ms[0] - 5).any() else None
+    m0 = float(ms[0]) if m0 is None else float(m0)
+    total = m0 - float(ms[-1])
+    t5 = T[np.argmax(ms <= m0 - 5)] if (ms <= m0 - 5).any() else None
     return steps, {"total_loss_pct": round(total, 3), "residue_pct": round(float(ms[-1]), 3),
+                   "loss_before_ramp_pct": round(m0 - float(ms[0]), 3),
                    "T_5pct_loss": round(float(t5), 2) if t5 is not None else None,
                    "steps_sum_pct": round(sum(s["mass_loss_pct"] for s in steps), 3)}, (T, ms, dtg)
 
@@ -481,7 +565,7 @@ def analyse(path: Path, out: Path, exo: str, min_pct: float, min_loss: float, st
         flags.append("no heating or cooling segment of at least 20 K")
     exo_dir = meta.get("exo_in_file") if exo == "auto" and meta.get("exo_in_file") else ("up" if exo == "auto" else exo)
     exo_note = f"exo {exo_dir} ({'from the file' if exo == 'auto' and meta.get('exo_in_file') else 'assumed' if exo == 'auto' else 'input'})"
-    if exo == "auto" and not meta.get("exo_in_file"):
+    if exo == "auto" and not meta.get("exo_in_file") and "hf" in cols:
         flags.append("sign convention not in the file: exo up assumed; check against a known melting peak (endothermic)")
     endo_sign = -1 if exo_dir == "up" else 1
 
@@ -517,11 +601,15 @@ def analyse(path: Path, out: Path, exo: str, min_pct: float, min_loss: float, st
         heat = [s for s in segs if s["kind"] == "heating"]
         if heat:
             sl = max(heat, key=lambda s: s["T_end"] - s["T_start"])["slice"]
-            steps, tot, curve = tga_steps(T[sl], m[sl], min_loss)
-            if abs(tot["steps_sum_pct"] - tot["total_loss_pct"]) > max(1.0, 0.1 * tot["total_loss_pct"]):
+            steps, tot, curve = tga_steps(T[sl], m[sl], min_loss, m0=m[np.isfinite(m)][0])
+            ramp = tot["total_loss_pct"] - tot["loss_before_ramp_pct"]
+            if tot["loss_before_ramp_pct"] > 0.5:
+                flags.append(f"{tot['loss_before_ramp_pct']:g} % lost before the heating ramp (drying or isothermal hold): in the total, not in the steps")
+            if abs(tot["steps_sum_pct"] - ramp) > max(1.0, 0.1 * ramp):
                 flags.append("TGA steps do not add up to the total loss: slow drift or steps below the threshold")
             result["tga"] = {**tot, "steps": steps, "method": "DTG = -dm/dT (Savitzky-Golay, 5 K window); steps bounded by DTG minima; "
-                             "onset = tangent at the DTG peak crossed with the mass at the step start"}
+                             "onset = tangent at the DTG peak crossed with the mass at the step start; total, T5% and residue "
+                             "against the mass at the run's first point"}
             np.savetxt(out / "tga.csv", np.column_stack(curve), delimiter=",", header="T_C,mass_pct,dtg_pct_per_K", comments="", fmt="%.6g")
 
     with (out / "dsc_events.csv").open("w", newline="") as fh:
@@ -531,10 +619,12 @@ def analyse(path: Path, out: Path, exo: str, min_pct: float, min_loss: float, st
         w.writeheader()
         w.writerows(dsc_rows)
     result["dsc_events"] = dsc_rows
-    result["dsc_method"] = ("peaks: scipy find_peaks, prominence >= {:g} % of the segment's signal range; straight baseline between "
-                            "the peak limits (slope below 10 % of the steepest flank, at most 3 half widths out); onset = tangent at the steepest leading-edge point crossed with "
-                            "that baseline; dH = time integral of (heat flow - baseline). Tg = midpoint between tangents fitted "
-                            "10 K before and after the largest endothermic step outside peaks").format(min_pct)
+    result["dsc_method"] = ("peaks: scipy find_peaks on a lightly smoothed copy (detect_smoothing per event), prominence >= {:g} % of the "
+                            "segment's signal range; straight baseline between the peak limits (slope below {:g} % of the steepest flank, "
+                            "plus the thermal-lag tail; split at the flattest point between neighbouring peaks; at most {:g} half widths out); "
+                            "peak temperature, baseline ends and dH = time integral of (heat flow - baseline) on the raw signal; onset = "
+                            "tangent at the steepest leading-edge point crossed with that baseline. Tg = midpoint between tangents fitted "
+                            "10 K before and after the largest endothermic step outside peaks").format(min_pct, 100 * FLAT_REL, LIMIT_CAP_HW)
 
     apply_style(style)
     panels = len(fig_dsc) + (1 if result["tga"] else 0)
@@ -574,15 +664,34 @@ def analyse(path: Path, out: Path, exo: str, min_pct: float, min_loss: float, st
     print(json.dumps(brief, default=float))
 
 
-def summary(results: Path, out_csv: Path, out_fig: Path, style: str):
-    dirs = sorted(d for d in results.iterdir() if (d / "summary.json").exists())
-    if not dirs:
-        raise SystemExit(f"no per-file results under {results}")
+def analyse_or_skip(path: Path, out: Path, *args):
+    """Analyse one file; a file that cannot be read becomes a skipped row instead of failing the run."""
+    if path.name.startswith(".") or not path.is_file():
+        reason = "hidden file" if path.name.startswith(".") else "not a file"
+    else:
+        try:
+            return analyse(path, out, *args)
+        except Exception as e:  # noqa: BLE001 - any unreadable file is reported, not fatal
+            reason = f"{type(e).__name__}: {e}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "summary.json").write_text(json.dumps({"file": path.name, "skipped": reason}, indent=1))
+    print(f"skipped {path.name}: {reason}")
+
+
+def summary(results: Path, out_csv: Path, out_fig: Path, style: str, runs: Path | None = None):
+    dirs = sorted(d for d in results.iterdir() if (d / "summary.json").exists()) if results.is_dir() else []
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     out_fig.parent.mkdir(parents=True, exist_ok=True)
     rows = []
+    skip = {"reader": None, "instrument": None, "sign": None, "analysis": "", "segment": "", "event": "skipped",
+            "T_onset": None, "T_peak_or_Tg": None, "dH_J_per_g": None, "mass_loss_pct": None}
+    seen = set()
     for d in dirs:
         s = json.loads((d / "summary.json").read_text())
+        seen.add(s["file"])
+        if s.get("skipped"):
+            rows.append({"file": s["file"], **skip, "flags": s["skipped"]})
+            continue
         base = {"file": s["file"], "reader": s.get("reader"), "instrument": s.get("instrument"), "sign": s["sign_convention"],
                 "flags": "; ".join(s["flags"])}
         for e in s["dsc_events"]:
@@ -598,13 +707,20 @@ def summary(results: Path, out_csv: Path, out_fig: Path, style: str):
         if not s["dsc_events"] and not s["tga"]:
             rows.append({**base, "analysis": "", "segment": "", "event": "none found", "T_onset": None, "T_peak_or_Tg": None,
                          "dH_J_per_g": None, "mass_loss_pct": None})
+    for f in sorted(runs.iterdir()) if runs and runs.is_dir() else []:
+        if f.name not in seen and not f.name.startswith("."):
+            rows.append({"file": f.name, **skip, "flags": "analysis failed: see this item's log"})
+    if not rows:
+        raise SystemExit(f"no per-file results under {results}")
     with out_csv.open("w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w = csv.DictWriter(fh, fieldnames=["file", "reader", "instrument", "sign", "flags", "analysis", "segment", "event",
+                                           "T_onset", "T_peak_or_Tg", "dH_J_per_g", "mass_loss_pct"])
         w.writeheader()
         w.writerows(rows)
     apply_style(style)
     w_, h_ = plt.rcParams["figure.figsize"]
     fig, ax = plt.subplots(figsize=(w_, h_ * 1.3))
+    dirs = [d for d in dirs if not json.loads((d / "summary.json").read_text()).get("skipped")]
     k = 0
     for d in dirs:
         s = json.loads((d / "summary.json").read_text())
@@ -641,6 +757,32 @@ def selftest():
     mass = 100 - 30 / (1 + np.exp(-(T - 250) / 5))
     steps, tot, _ = tga_steps(T, mass, 1.0)
     assert len(steps) == 1 and abs(steps[0]["mass_loss_pct"] - 30) < 0.5 and abs(steps[0]["T_dtg_peak"] - 250) < 1, steps
+    # sharp melts on raw data: a 1 K wide Gaussian and an indium-like peak (1 K linear rise, 0.6 K exponential tail)
+    T2 = np.arange(100, 200, 0.05)
+    t2 = (T2 - 100) * 6.0
+    for kind in ("gauss", "indium"):
+        if kind == "gauss":
+            y = np.exp(-0.5 * ((T2 - 150) / (1 / 2.3548)) ** 2)
+            i = int(np.argmax(np.gradient(y)))
+            on = T2[i] - y[i] / np.gradient(y, T2)[i]
+        else:
+            on = 156.6
+            y = np.where(T2 < on, 0, np.where(T2 < on + 1, T2 - on, np.exp(-(T2 - on - 1) / 0.6)))
+        y *= 28.5 / np.trapezoid(y, t2)
+        ev = dsc_events(T2, t2, -y + 0.002 * (T2 - 100) / 100, endo_sign=-1, min_pct=10, kind="heating", find_tg=False)
+        assert len(ev) == 1 and ev[0]["type"] == "endo peak", ev  # no false exotherms around a sharp melt
+        assert abs(ev[0]["T_onset"] - on) < 0.2 and abs(ev[0]["dH_J_per_g"] - 28.5) < 0.05 * 28.5, (kind, ev)
+    # an exotherm (cold crystallisation) next to a melt: each keeps its own area
+    T3 = np.arange(40, 220, 1.0)
+    t3 = (T3 - 40) * 6.0
+
+    def g(c, w, a):  # Gaussian of area a J/g at 10 K/min
+        return a * np.exp(-0.5 * ((T3 - c) / w) ** 2) / (w * 6 * np.sqrt(2 * np.pi))
+
+    ev = dsc_events(T3, t3, g(110, 4, 35) - g(168, 3, 36) - 0.0003 * (T3 - 40), endo_sign=-1, min_pct=10, kind="heating", find_tg=False)
+    cc = [e for e in ev if e["type"] == "exo peak"]
+    m = [e for e in ev if e["type"] == "endo peak"]
+    assert len(cc) == 1 and len(m) == 1 and abs(cc[0]["dH_J_per_g"] - 35) < 1.5 and abs(m[0]["dH_J_per_g"] - 36) < 1.5, ev
     print("selftest ok")
 
 
@@ -659,13 +801,14 @@ if __name__ == "__main__":
     s.add_argument("--out-csv", type=Path, required=True)
     s.add_argument("--out-figure", type=Path, required=True)
     s.add_argument("--style", default="nature")
+    s.add_argument("--runs", type=Path, help="the input folder, to list files that produced no result")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
         selftest()
     elif args.cmd == "analyse":
-        analyse(args.file, args.out, args.exo, args.min_prominence_pct, args.min_loss_pct, args.style)
+        analyse_or_skip(args.file, args.out, args.exo, args.min_prominence_pct, args.min_loss_pct, args.style)
     elif args.cmd == "summary":
-        summary(args.results, args.out_csv, args.out_figure, args.style)
+        summary(args.results, args.out_csv, args.out_figure, args.style, args.runs)
     else:
         ap.error("give a command or --selftest")

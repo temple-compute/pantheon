@@ -96,6 +96,7 @@ tasks:
       input_id: spectra
       as: item
     slot_names: item
+    on_item_failure: drop  # an unreadable file becomes a skipped row, not a failed run
     max_concurrency: 4
     inputs:
       - {id: spectra, name: XPS files, kind: folder, path: examples/spectra/}
@@ -122,6 +123,7 @@ tasks:
     description: One row per region of every file and a stacked overlay of the surveys.
     inputs:
       - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+      - {id: spectra, name: XPS files, kind: folder, path: examples/spectra/}
       - *style
     outputs:
       - {id: table, name: Region table, kind: file, path: results/xps_regions.csv}
@@ -131,11 +133,12 @@ tasks:
     runtime:
       kind: python_script
       script: scripts/xps.py
-      args: summary --results ${per_file} --out-csv ${table} --out-figure ${overlay} --style ${style}
+      args: summary --results ${per_file} --out-csv ${table} --out-figure ${overlay} --style ${style} --runs ${spectra}
     target: {ref: node}
 
 edges:
   - {source: artifact-spectra, source_output: spectra, target: analyse, target_input: spectra}
+  - {source: artifact-spectra, source_output: spectra, target: summary, target_input: spectra}
   - {source: artifact-background, source_output: background, target: analyse, target_input: background}
   - {source: artifact-calibration, source_output: calibration, target: analyse, target_input: calibration}
   - {source: artifact-c1s_be, source_output: c1s_be, target: analyse, target_input: c1s_be}

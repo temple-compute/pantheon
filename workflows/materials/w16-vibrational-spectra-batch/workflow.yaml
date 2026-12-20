@@ -32,6 +32,17 @@ artifacts:
     kind: folder
     path: examples/spectra/
 
+  - &technique
+    id: technique
+    name: Technique
+    kind: choice
+    path: params/technique.json
+    value: auto
+    options:
+      - {value: auto, label: From the file}
+      - {value: raman, label: Raman}
+      - {value: ir, label: IR}
+
   - &baseline_lam
     id: baseline_lam
     name: Baseline smoothness (arPLS lam, 0 = none)
@@ -89,9 +100,11 @@ tasks:
       input_id: spectra
       as: item
     slot_names: item
+    on_item_failure: drop  # an unreadable file becomes a skipped row, not a failed run
     max_concurrency: 4
     inputs:
       - {id: spectra, name: Spectra, kind: folder, path: examples/spectra/}
+      - *technique
       - *baseline_lam
       - *min_prominence_pct
       - *max_peaks
@@ -104,7 +117,7 @@ tasks:
       kind: python_script
       script: scripts/vib.py
       args: >-
-        analyse --file ${item} --out ${per_file} --baseline-lam ${baseline_lam}
+        analyse --file ${item} --out ${per_file} --technique ${technique} --baseline-lam ${baseline_lam}
         --min-prominence-pct ${min_prominence_pct} --max-peaks ${max_peaks} --style ${style}
     target: {ref: node}
 
@@ -114,6 +127,7 @@ tasks:
     description: One row per file with its reader, range, strongest peaks and flags, and a stacked overlay.
     inputs:
       - {id: per_file, name: Per-file results, kind: folder, path: per_file/}
+      - {id: spectra, name: Spectra, kind: folder, path: examples/spectra/}
       - *style
     outputs:
       - {id: table, name: Summary table, kind: file, path: results/spectra_summary.csv}
@@ -123,11 +137,13 @@ tasks:
     runtime:
       kind: python_script
       script: scripts/vib.py
-      args: summary --results ${per_file} --out-csv ${table} --out-figure ${overlay} --style ${style}
+      args: summary --results ${per_file} --out-csv ${table} --out-figure ${overlay} --style ${style} --runs ${spectra}
     target: {ref: node}
 
 edges:
   - {source: artifact-spectra, source_output: spectra, target: analyse, target_input: spectra}
+  - {source: artifact-spectra, source_output: spectra, target: summary, target_input: spectra}
+  - {source: artifact-technique, source_output: technique, target: analyse, target_input: technique}
   - {source: artifact-baseline_lam, source_output: baseline_lam, target: analyse, target_input: baseline_lam}
   - {source: artifact-min_prominence_pct, source_output: min_prominence_pct, target: analyse, target_input: min_prominence_pct}
   - {source: artifact-max_peaks, source_output: max_peaks, target: analyse, target_input: max_peaks}
