@@ -1,0 +1,131 @@
+kind: horus_workflow
+name: NAMD Run Report
+# One report over many NAMD runs, from the logs they already wrote (and their
+# trajectories): route -> [map] analyse each run -> summary. NAMD itself does
+# not run here; the flow only reads its output with open tools.
+
+# One uv env shared by every map clone. environment_dir resolves against
+# <target dir>/<task id>/<execution id>/, so ../../ is the target root.
+# The target is a managed node that Temple Compute OS provisions for the run
+# and destroys after it: m7i.xlarge (4 vCPU, 16 GiB). To run on this machine
+# instead, set it to `{kind: local}`; for a remote host, to
+# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  cpu: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: uv_python_environment
+  environment_dir: "../../.horus_uv_env_w94"
+  python: "3.12"
+  env:
+    OMP_NUM_THREADS: "1"
+    MPLBACKEND: Agg
+  requirements:
+    - "numpy==2.5.5"
+    - "matplotlib==3.11.2"
+    - "MDAnalysis==2.11.0"
+
+artifacts:
+  - id: runs
+    name: NAMD runs
+    description: >-
+      Folder with one subfolder per run. A run holds its NAMD log files
+      (.log or .out, optionally gzipped), read in natural name order as
+      restarts of one simulation, and optionally a topology (.psf or .pdb)
+      with one or more DCD files. A loose log file at the top level is a run
+      of its own. Folders with neither are listed as rejected.
+    kind: folder
+    path: examples/runs/
+
+  - &selection
+    id: selection
+    name: Trajectory selection
+    description: MDAnalysis selection for RMSD, RMSF and radius of gyration, used when a run has a topology and DCD.
+    kind: string
+    path: params/selection.txt
+    value: protein and name CA
+    max_length: 200
+
+  - &window
+    id: window
+    name: Equilibration window
+    description: Fraction of each run's simulated time, counted from its end, over which the mean, standard deviation, drift and half-to-half shift are reported.
+    kind: number
+    path: params/window.json
+    value: 0.5
+    min: 0.05
+    max: 1
+    step: 0.05
+
+tasks:
+  - kind: horus_task
+    id: route
+    name: Find runs
+    description: Stages every run folder or loose log file and records the folders that hold no NAMD log and no trajectory.
+    inputs:
+      - {id: runs, name: NAMD runs, kind: folder, path: examples/runs/}
+    outputs:
+      - {id: staged, name: Staged runs, kind: folder, path: staged/}
+      - {id: route, name: Route, kind: file, path: route/route.json}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:03:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/namd_report.py
+      args: route --runs ${runs} --out ${staged} --route ${route}
+    target: {ref: cpu}
+
+  # One clone per run; ${per_run} is the clone's slot dir (per_run/<name>/).
+  - kind: horus_map
+    id: analyse
+    name: Analyse runs
+    description: Energy, temperature, pressure and volume traces on one time axis (restarts that repeat steps replace them, minimisation lines left out, logs joined on shared columns), equilibration numbers, ns/day from the Benchmark, TIMING and PERFORMANCE lines, grouped warnings and errors, and with a trajectory (DCD segments end to end, box jumps removed) RMSD, RMSF and radius of gyration.
+    over:
+      input_id: staged
+      as: item
+    slot_names: item
+    on_item_failure: drop  # a run stopped for memory or time becomes a listed row, not a failed flow
+    max_concurrency: 1
+    inputs:
+      - {id: staged, name: Staged runs, kind: folder, path: staged/}
+      - *selection
+      - *window
+    outputs:
+      - {id: per_run, name: Per-run results, kind: folder, path: per_run/}
+    resources: {cpus: 4, memory_gb: 14, walltime: "00:05:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/namd_report.py
+      args: analyse --run ${item} --selection ${selection} --window ${window} --out ${per_run}
+    target: {ref: cpu}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per run in a CSV and an HTML report with the plots; failed and rejected runs listed with their reason, runs stopped for memory or time listed as dropped.
+    inputs:
+      - {id: per_run, name: Per-run results, kind: folder, path: per_run/}
+      - {id: route, name: Route, kind: file, path: route/route.json}
+    outputs:
+      - {id: table, name: Summary table, kind: file, path: results/summary.csv}
+      - {id: report, name: Report, kind: file, path: results/report.html}
+    resources: {cpus: 1, memory_gb: 1, walltime: "00:03:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/namd_report.py
+      args: summary --results ${per_run} --route ${route} --out-csv ${table} --out-html ${report}
+    target: {ref: cpu}
+
+edges:
+  - {source: artifact-runs, source_output: runs, target: route, target_input: runs}
+  - {source: route, source_output: staged, target: analyse, target_input: staged}
+  - {source: artifact-selection, source_output: selection, target: analyse, target_input: selection}
+  - {source: artifact-window, source_output: window, target: analyse, target_input: window}
+  - {source: analyse, source_output: per_run, target: summary, target_input: per_run}
+  - {source: route, source_output: route, target: summary, target_input: route}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
