@@ -127,6 +127,7 @@ Native Horus ports of community Nextflow pipelines outside nf-core, with the sam
 | W-72 | [OrbMol Peptide MD](workflows/chemistry/w02-orbmol-peptide-md/README.md) | Solvate a peptide (CLN025 chignolin by default) and run explicit-water NVT MD with Orbital's open OrbMol-v2 potential; tracks Cα RMSD to the input fold, radius of gyration and native contacts |
 | W-74 | [CREST Conformer Ensembles](workflows/chemistry/w03-crest-conformer-ensembles/README.md) | Boltzmann-weighted conformer ensembles for a folder of molecules: CREST 3 iMTD-GC at GFN-FF, GFN2-xTB re-optimisation in ALPB solvent, CREGEN and a summary table per molecule |
 | W-91 | [PySCF Batch DFT](workflows/chemistry/w04-pyscf-batch-dft/README.md) | DFT energies, HOMO-LUMO gaps and dipoles for a folder of molecules with PySCF 2.15, on a CPU node or an NVIDIA L4 GPU with GPU4PySCF |
+| W-93 | [cpptraj Batch Trajectory Analysis](workflows/chemistry/w05-cpptraj-batch-analysis/README.md) | RMSD, RMSF, radius of gyration, hydrogen bonds and clusters for every system in a folder of MD trajectories, with cpptraj from AmberTools 26 |
 | W-94 | [NAMD Run Report](workflows/chemistry/w06-namd-run-report/README.md) | One report over many NAMD runs from their logs and trajectories: energy, temperature, pressure and volume traces, equilibration numbers, ns/day, warnings, RMSD, RMSF and radius of gyration |
 
 ### Materials
