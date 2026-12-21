@@ -1,6 +1,6 @@
 The example runs in `runs/` are taken from the dataset "Molecular dynamics
 simulation primer for: Introduction to atomistic modeling and simulation of
-biomolecular systems" (Zenodo, https://doi.org/10.5281/zenodo.7987081),
+biomolecular systems" (Zenodo record 7987081, https://zenodo.org/records/7987081, DOI 10.25338/B8K05N),
 dedicated to the public domain under CC0 1.0
 (https://creativecommons.org/publicdomain/zero/1.0/). It is a KcsA potassium
 channel (PDB 1K4C) in a POPC bilayer with 0.15 M KCl, built with CHARMM-GUI
