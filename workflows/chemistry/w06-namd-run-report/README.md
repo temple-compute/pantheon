@@ -57,4 +57,4 @@ Each run gets 4 vCPU, 14 GB and a 5-minute walltime on an m7i.xlarge; the sample
 
 - NAMD: Phillips et al., [J. Chem. Phys. 2020, 153, 044130](https://doi.org/10.1063/5.0014475); [NAMD 3.0.4 release notes](https://www.ks.uiuc.edu/Research/namd/3.0.4/notes.html) (performance lines and GPU-resident mode)
 - MDAnalysis: Michaud-Agrawal et al., [J. Comput. Chem. 2011, 32, 2319](https://doi.org/10.1002/jcc.21787); Gowers et al., [Proc. SciPy 2016](https://doi.org/10.25080/Majora-629e541a-00e)
-- Sample data: Bekker, Han and Vorobyov,, KcsA in POPC primer, [Zenodo 7987081](https://doi.org/10.5281/zenodo.7987081) (CC0); CHARMM36m: Huang et al., [Nat. Methods 2017, 14, 71](https://doi.org/10.1038/nmeth.4067)
+- Sample data: Bekker, Han and Vorobyov, KcsA in POPC primer, [Zenodo 7987081](https://doi.org/10.5281/zenodo.7987081) (CC0); CHARMM36m: Huang et al., [Nat. Methods 2017, 14, 71](https://doi.org/10.1038/nmeth.4067)
