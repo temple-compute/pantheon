@@ -29,7 +29,9 @@ def natural_key(p: Path) -> list:
 
 
 def is_log(p: Path) -> bool:
-    return p.is_file() and p.name.lower().endswith(LOG_SUFFIXES)
+    # A Slurm job's own slurm-*.out repeats the NAMD log; reading it too would double the run.
+    name = p.name.lower()
+    return p.is_file() and name.endswith(LOG_SUFFIXES) and not name.startswith("slurm-")
 
 
 def safe_name(name: str) -> str:
@@ -104,7 +106,7 @@ RE_PERF = re.compile(rf"^PERFORMANCE: (\d+)\s+averaging ({NUM}) ns/day")
 RE_WALLCLOCK = re.compile(rf"^WallClock: ({NUM})")
 RE_GPU = re.compile(r"binding to (?:CUDA|HIP) device \d+ on \S+: '([^']+)'")
 RE_ERROR = re.compile(
-    r"^(?:FATAL ERROR|ERROR|Error)[:>]|^\S*\s*ERROR:|Stack Traceback|Segmentation fault|CUDA error|cudaErrorMemoryAllocation"
+    r"^(?:FATAL ERROR|ERROR|Error)[:>]|^\S*\s*ERROR:|^colvars: Error|Stack Traceback|Segmentation fault|CUDA error|cudaErrorMemoryAllocation"
 )
 RE_WARN = re.compile(r"^Warning[:>]|^WARNING")
 
@@ -147,12 +149,21 @@ def parse_log(path: Path) -> dict:
         "warnings": {},
         "columns": None,
         "rows": [],
+        "minimisation_rows": 0,
     }
     cuda = False
+    dynamics = True  # ENERGY lines between "Minimizing for" and "Running for" are minimisation
     with open_text(path) as fh:
         for raw in fh:
             line = raw.rstrip("\n")
+            if line.startswith("TCL: Minimizing for"):
+                dynamics = False
+            elif line.startswith("TCL: Running for"):
+                dynamics = True
             if line.startswith("ENERGY:") and piece["columns"]:
+                if not dynamics:
+                    piece["minimisation_rows"] += 1
+                    continue
                 parts = line.split()[1:]
                 try:
                     piece["rows"].append([float(x) for x in parts[: len(piece["columns"])]])
@@ -202,45 +213,71 @@ def parse_log(path: Path) -> dict:
     return piece
 
 
-def join_pieces(pieces: list[dict]) -> tuple[list[str], list[list[float]]]:
-    """One table over all pieces with a continuous simulated time in ns.
+def join_pieces(pieces: list[dict]) -> tuple[list[str], list[list[float]], list[str]]:
+    """One table over all pieces on a continuous simulated time axis in ns.
 
-    shortcut: pieces are joined in file-name order and a piece that restarts
-    from an earlier step is appended after the previous one, not merged into
-    it; split overlapping restarts into separate runs if that matters.
+    Pieces are read in file-name order and joined on their column names (NaN where
+    a piece lacks a column, e.g. TOTAL3 vs TOTALAVG). A piece that starts above
+    step 0, at or before the last step so far, continues from a restart file: the
+    earlier rows from that step on are replaced. A piece that starts at step 0
+    begins a new step count and goes after the previous piece; its first line
+    repeats the restart state and is dropped.
     """
-    columns = next((p["columns"] for p in pieces if p["columns"]), None)
-    if not columns:
-        return [], []
-    ts = columns.index("TS")
-    rows, offset_ns = [], 0.0
-    for i, piece in enumerate(pieces):
-        if not piece["rows"] or piece["columns"] != columns:
+    columns: list[str] = []
+    for p in pieces:
+        columns += [c for c in p["columns"] or [] if c not in columns]
+    notes = [f"{p['file']}: no ENERGY lines from dynamics, not on the time axis" for p in pieces if not p["rows"]]
+    if "TS" not in columns:
+        return [], [], notes
+    kept: list[tuple[int, int, bool, dict]] = []  # piece index, step count, first row of its piece, row
+    count = 0
+    for i, p in enumerate(pieces):
+        if not p["rows"]:
             continue
-        dt = piece["dt_fs"] or 1.0
-        first = piece["rows"][0][ts]
-        body = piece["rows"]
-        # A continuation repeats the restart state as its first energy line.
-        if rows and len(body) > 1:
+        body = [dict(zip(p["columns"], r)) for r in p["rows"]]
+        first = body[0]["TS"]
+        if kept and 0 < first <= kept[-1][3]["TS"]:
+            overlap = first < kept[-1][3]["TS"]  # equal is a plain continuation
+            n = len(kept)
+            while kept and kept[-1][1] == count and kept[-1][3]["TS"] >= first:
+                kept.pop()
+            if overlap:
+                notes.append(f"{p['file']}: restarts at step {first:.0f}, replacing {n - len(kept)} earlier energy lines")
+        elif kept and first == 0:
+            count += 1
             body = body[1:]
-        for r in body:
-            rows.append([offset_ns + (r[ts] - first) * dt * 1e-6, float(i), *r])
-        offset_ns += (piece["rows"][-1][ts] - first) * dt * 1e-6
-    return ["time_ns", "piece", *columns], rows
+        kept += [(i, count, k == 0, row) for k, row in enumerate(body)]
+    rows, prev = [], None  # prev: (time_ns, step, dt_fs, step count)
+    for i, cnt, starts_piece, row in kept:
+        dt = pieces[i]["dt_fs"] or 1.0
+        ts = row["TS"]
+        if prev is None:
+            t = 0.0
+        elif cnt != prev[3]:
+            # New step count: time runs on from the dropped restart line at step 0.
+            first = pieces[i]["rows"][0][pieces[i]["columns"].index("TS")]
+            t = prev[0] + (ts - first) * dt * 1e-6
+        else:
+            # The step into a piece's first line was simulated by the piece before.
+            t = prev[0] + (ts - prev[1]) * (prev[2] if starts_piece else dt) * 1e-6
+        prev = (t, ts, dt, cnt)
+        rows.append([t, float(i), *(row.get(c, float("nan")) for c in columns)])
+    return ["time_ns", "piece", *columns], rows, notes
 
 
 def window_stats(t, y, window: float) -> dict:
-    """Descriptive numbers over the last `window` fraction of the samples."""
+    """Descriptive numbers over the last `window` fraction of the simulated time."""
     import numpy as np
 
     t, y = np.asarray(t), np.asarray(y)
     ok = np.isfinite(y)
     t, y = t[ok], y[ok]
-    n = len(y)
-    if n < 4:
+    if len(y) < 4:
         return {}
-    start = int(n * (1 - window))
-    tw, yw = t[start:], y[start:]
+    keep = t >= t[-1] - window * (t[-1] - t[0])
+    tw, yw = t[keep], y[keep]
+    if len(yw) < 4:
+        return {}
     half = len(yw) // 2
     first, second = yw[:half], yw[half:]
     std = float(np.std(yw, ddof=1))
@@ -312,19 +349,30 @@ def analyse_trajectory(run: Path, selection: str, out: Path) -> dict:
     sel = u.select_atoms(selection)
     if sel.n_atoms < 3:
         raise ValueError(f"selection '{selection}' matched {sel.n_atoms} atoms in {topology.name}")
+    if u.trajectory.ts.dimensions is not None:
+        # wrapAll moves each molecule back into the cell on its own; undo those jumps so a
+        # multi-chain selection stays together. A selection already split in the first
+        # frame is not repaired.
+        from MDAnalysis.transformations import NoJump
+
+        u.trajectory.add_transformations(NoJump())
     masses = None  # plain geometric fit, the same for PSF and PDB topologies
     u.trajectory[0]
     ref = sel.positions - sel.positions.mean(axis=0)
     times, rmsd, rg = [], [], []
     total = np.zeros_like(ref, dtype=np.float64)
     total_sq = np.zeros(len(ref), dtype=np.float64)
+    offset = 0.0
     for ts in u.trajectory:
+        # Each DCD counts its own time; a segment that starts again at 0 follows the last frame.
+        if times and (ts.time + offset) / 1000.0 <= times[-1]:
+            offset = times[-1] * 1000.0 + ts.dt - ts.time
         x = sel.positions - sel.positions.mean(axis=0)
         r, value = rotation_matrix(x, ref, weights=masses)
         fitted = x @ r.T
         total += fitted
         total_sq += (fitted**2).sum(axis=1)
-        times.append(ts.time / 1000.0)
+        times.append((ts.time + offset) / 1000.0)
         rmsd.append(float(value))
         rg.append(float(sel.radius_of_gyration()))
     n = len(times)
@@ -450,7 +498,11 @@ def analyse(a: argparse.Namespace) -> None:
         result["benchmark_ns_day_median"] = round(float(np.median(bench_all)), 3) if bench_all else None
         result["timing_ns_day_median"] = round(float(np.median(timing_all)), 3) if timing_all else None
 
-        header, rows = join_pieces(pieces)
+        header, rows, join_notes = join_pieces(pieces)
+        result["notes"] += join_notes
+        dropped_min = sum(p["minimisation_rows"] for p in pieces)
+        if dropped_min:
+            result["notes"].append(f"{dropped_min} minimisation energy lines left out of the traces")
         if rows:
             with (out / "energies.csv").open("w", newline="") as fh:
                 w = csv.writer(fh)
@@ -565,8 +617,8 @@ def summary(a: argparse.Namespace) -> None:
         if res.exists():
             results.append(json.loads(res.read_text()))
         else:
-            # The map dropped this run: its task crashed or ran out of time.
-            results.append({"run": name, "status": "dropped: the analysis task failed, see the run log"})
+            # analyse writes a result for every error it can catch; only a killed task leaves none.
+            results.append({"run": name, "status": "dropped: the analysis stopped before writing a result (out of memory or time)"})
     for bad in info["rejected"]:
         results.append({"run": bad["run"], "status": f"rejected: {bad['reason']}"})
     rows = [flatten(r) for r in results]
@@ -712,9 +764,14 @@ def main() -> None:
         {"route": route, "analyse": analyse, "summary": summary}[a.cmd](a)
     except SystemExit:
         raise
-    except Exception:
+    except Exception as exc:
         traceback.print_exc()
-        raise SystemExit(1)
+        if a.cmd != "analyse":
+            raise SystemExit(1)
+        # One bad run must not hide its reason: the summary lists it as failed with this text.
+        a.out.mkdir(parents=True, exist_ok=True)
+        status = f"failed: {type(exc).__name__}: {exc}"[:300]
+        (a.out / "result.json").write_text(json.dumps({"run": a.run.name, "status": status}))
 
 
 if __name__ == "__main__":

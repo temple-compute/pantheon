@@ -49,7 +49,7 @@ artifacts:
   - &window
     id: window
     name: Equilibration window
-    description: Fraction of each run, counted from its end, over which the mean, standard deviation, drift and half-to-half shift are reported.
+    description: Fraction of each run's simulated time, counted from its end, over which the mean, standard deviation, drift and half-to-half shift are reported.
     kind: number
     path: params/window.json
     value: 0.5
@@ -79,12 +79,12 @@ tasks:
   - kind: horus_map
     id: analyse
     name: Analyse runs
-    description: Energy, temperature, pressure and volume traces, equilibration numbers, ns/day from the Benchmark, TIMING and PERFORMANCE lines, grouped warnings and errors, and with a trajectory RMSD, RMSF and radius of gyration.
+    description: Energy, temperature, pressure and volume traces on one time axis (restarts that repeat steps replace them, minimisation lines left out, logs joined on shared columns), equilibration numbers, ns/day from the Benchmark, TIMING and PERFORMANCE lines, grouped warnings and errors, and with a trajectory (DCD segments end to end, box jumps removed) RMSD, RMSF and radius of gyration.
     over:
       input_id: staged
       as: item
     slot_names: item
-    on_item_failure: drop  # a run that fails becomes a listed row, not a failed flow
+    on_item_failure: drop  # a run stopped for memory or time becomes a listed row, not a failed flow
     max_concurrency: 1
     inputs:
       - {id: staged, name: Staged runs, kind: folder, path: staged/}
@@ -103,7 +103,7 @@ tasks:
   - kind: horus_task
     id: summary
     name: Summary
-    description: One row per run in a CSV and an HTML report with the plots; dropped and rejected runs listed with their reason.
+    description: One row per run in a CSV and an HTML report with the plots; failed and rejected runs listed with their reason, runs stopped for memory or time listed as dropped.
     inputs:
       - {id: per_run, name: Per-run results, kind: folder, path: per_run/}
       - {id: route, name: Route, kind: file, path: route/route.json}
