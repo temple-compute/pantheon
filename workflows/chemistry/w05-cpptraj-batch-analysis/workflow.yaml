@@ -1,0 +1,148 @@
+kind: horus_workflow
+name: cpptraj Batch Trajectory Analysis
+# RMSD, radius of gyration, RMSF, hydrogen bonds and clustering with cpptraj
+# (AmberTools 26) for a folder of MD trajectories, one map task per system:
+# route -> [map] analyze -> summary. A system cpptraj cannot read is listed
+# with its reason; one that fails during analysis is dropped from the map
+# and listed in the summary, so it never fails the run.
+
+# AmberTools 26 from conda-forge, one env shared by every task and clone.
+# environment_dir resolves against <target dir>/<task id>/<execution id>/,
+# so ../../ is the target root. The target is a managed m7i.xlarge (4 vCPU,
+# 16 GiB) that Temple Compute OS provisions for the run and destroys after
+# it. To run on this machine instead, set it to `{kind: local}`; for a
+# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+targets:
+  cpu: {kind: terraform, instance_type: m7i.xlarge}
+
+_env: &env
+  kind: conda_python_environment
+  conda: micromamba
+  environment_dir: "../../.horus_ambertools_env_w93"
+  channels: [conda-forge]
+  python_version: "3.12"
+  conda_requirements: [ambertools=26.0, matplotlib-base]
+
+artifacts:
+  - id: trajectories
+    name: Trajectories
+    description: >-
+      One folder per system, each with one topology (.prmtop, .parm7 or .top)
+      and one or more trajectory files (.nc, .ncdf, .mdcrd, .crd, .x, .dcd,
+      .xtc, .trr) read in name order. Optional in the same folder: a
+      reference structure named ref.rst7, ref.ncrst, ref.inpcrd or ref.pdb,
+      and a settings.json with mask, stride, cluster_epsilon or reference to
+      override the run-wide values for that system.
+    kind: folder
+    path: examples/trajectories/
+
+  - &mask
+    id: mask
+    name: Fit mask
+    description: >-
+      Amber mask for the fit, RMSD, RMSF and clustering. "auto" picks the
+      protein C-alpha atoms, else nucleic C4' atoms, else solute heavy atoms.
+    kind: string
+    path: params/mask
+    value: auto
+
+  - &stride
+    id: stride
+    name: Frame stride
+    description: Analyse every Nth frame.
+    kind: number
+    path: params/stride.json
+    value: 1
+    min: 1
+    max: 1000
+    step: 1
+
+  - &cluster_epsilon
+    id: cluster_epsilon
+    name: Cluster cutoff (Å)
+    description: Hierarchical average-linkage clustering stops when clusters are this far apart in RMSD.
+    kind: number
+    path: params/cluster_epsilon.json
+    value: 1.5
+    min: 0.5
+    max: 10
+    step: 0.1
+
+tasks:
+  - kind: horus_task
+    id: route
+    name: Check systems
+    description: Checks every system folder (one topology, trajectories cpptraj can read with matching atom counts, frame counts, settings) and stages the valid ones; the others are listed with their reason.
+    inputs:
+      - {id: trajectories, name: Trajectories, kind: folder, path: examples/trajectories/}
+    outputs:
+      - {id: staged, name: Staged systems, kind: folder, path: staged/}
+      - {id: route, name: Route, kind: file, path: route/route.json}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/cpptraj_batch.py
+      args: route --trajectories ${trajectories} --out ${staged} --route ${route}
+    target: {ref: cpu}
+
+  # One clone per system; ${per_system} is the clone's slot dir (per_system/<name>/).
+  - kind: horus_map
+    id: analyze
+    name: Analyze trajectories
+    description: cpptraj per system - autoimage when periodic, strip water and ions, RMSD to the first frame or ref, mass-weighted radius of gyration, RMSF per residue after a fit to the average, solute hydrogen bonds, hierarchical clustering with representative structures, and a figure.
+    over:
+      input_id: staged
+      as: item
+    slot_names: item
+    on_item_failure: drop  # a system that fails becomes a failed row, not a failed run
+    max_concurrency: 2
+    inputs:
+      - {id: staged, name: Staged systems, kind: folder, path: staged/}
+      - {id: trajectories, name: Trajectories, kind: folder, path: examples/trajectories/}
+      - *mask
+      - *stride
+      - *cluster_epsilon
+    outputs:
+      - {id: per_system, name: Per-system results, kind: folder, path: per_system/}
+    resources: {cpus: 2, memory_gb: 7, walltime: "00:10:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/cpptraj_batch.py
+      args: >-
+        analyze --item ${item} --trajectories ${trajectories} --mask ${mask}
+        --stride ${stride} --cluster-epsilon ${cluster_epsilon} --out ${per_system}
+    target: {ref: cpu}
+
+  - kind: horus_task
+    id: summary
+    name: Summary
+    description: One row per system with RMSD, radius of gyration, hydrogen bonds, clusters and the most flexible residue; rejected and failed systems with their reason; an HTML report with the figures.
+    inputs:
+      - {id: per_system, name: Per-system results, kind: folder, path: per_system/}
+      - {id: route, name: Route, kind: file, path: route/route.json}
+    outputs:
+      - {id: table, name: Summary table, kind: file, path: results/summary.csv}
+      - {id: report, name: Report, kind: file, path: results/report.html}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:05:00"}
+    executor: *env
+    runtime:
+      kind: python_script
+      script: scripts/cpptraj_batch.py
+      args: summary --results ${per_system} --route ${route} --out-csv ${table} --out-html ${report}
+    target: {ref: cpu}
+
+edges:
+  - {source: artifact-trajectories, source_output: trajectories, target: route, target_input: trajectories}
+  - {source: route, source_output: staged, target: analyze, target_input: staged}
+  - {source: artifact-trajectories, source_output: trajectories, target: analyze, target_input: trajectories}
+  - {source: artifact-mask, source_output: mask, target: analyze, target_input: mask}
+  - {source: artifact-stride, source_output: stride, target: analyze, target_input: stride}
+  - {source: artifact-cluster_epsilon, source_output: cluster_epsilon, target: analyze, target_input: cluster_epsilon}
+  - {source: analyze, source_output: per_system, target: summary, target_input: per_system}
+  - {source: route, source_output: route, target: summary, target_input: route}
+
+orchestrator_target:
+  kind: local
+  working_directory: horus_workflow_results
