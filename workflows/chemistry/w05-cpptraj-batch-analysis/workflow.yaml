@@ -4,7 +4,8 @@ name: cpptraj Batch Trajectory Analysis
 # (AmberTools 26) for a folder of MD trajectories, one map task per system:
 # route -> [map] analyze -> summary. A system cpptraj cannot read is listed
 # with its reason; one that fails during analysis is dropped from the map
-# and listed in the summary, so it never fails the run.
+# and listed in the summary, so it never fails the run. Masks and residue
+# numbers count solute residues only: water and ions are stripped first.
 
 # AmberTools 26 from conda-forge, one env shared by every task and clone.
 # environment_dir resolves against <target dir>/<task id>/<execution id>/,
@@ -27,12 +28,13 @@ artifacts:
   - id: trajectories
     name: Trajectories
     description: >-
-      One folder per system, each with one topology (.prmtop, .parm7 or .top)
+      One folder per system, each with one Amber topology (.prmtop or .parm7)
       and one or more trajectory files (.nc, .ncdf, .mdcrd, .crd, .x, .dcd,
-      .xtc, .trr) read in name order. Optional in the same folder: a
-      reference structure named ref.rst7, ref.ncrst, ref.inpcrd or ref.pdb,
-      and a settings.json with mask, stride, cluster_epsilon or reference to
-      override the run-wide values for that system.
+      .xtc, .trr), all read and joined in natural name order. Optional in the
+      same folder: a reference structure named ref.rst7, ref.ncrst, ref.inpcrd
+      or ref.pdb with every atom of the topology or only the solute atoms, in
+      topology order, and a settings.json with mask, stride, cluster_epsilon
+      or reference to override the run-wide values for that system.
     kind: folder
     path: examples/trajectories/
 
@@ -40,7 +42,8 @@ artifacts:
     id: mask
     name: Fit mask
     description: >-
-      Amber mask for the fit, RMSD, RMSF and clustering. "auto" picks the
+      Amber mask for the fit, RMSD, RMSF and clustering, with residues
+      numbered over the solute only (water and ions removed). "auto" picks the
       protein C-alpha atoms, else nucleic C4' atoms, else solute heavy atoms.
     kind: string
     path: params/mask
@@ -72,25 +75,26 @@ tasks:
   - kind: horus_task
     id: route
     name: Check systems
-    description: Checks every system folder (one topology, trajectories cpptraj can read with matching atom counts, frame counts, settings) and stages the valid ones; the others are listed with their reason.
+    description: Checks every system folder (one topology, trajectories cpptraj can read with matching atom counts, frame counts, settings, the fit mask on the solute, the reference atom count) and stages the valid ones; the others are listed with their reason.
     inputs:
       - {id: trajectories, name: Trajectories, kind: folder, path: examples/trajectories/}
+      - *mask
     outputs:
       - {id: staged, name: Staged systems, kind: folder, path: staged/}
       - {id: route, name: Route, kind: file, path: route/route.json}
-    resources: {cpus: 1, memory_gb: 2, walltime: "00:10:00"}
+    resources: {cpus: 1, memory_gb: 2, walltime: "00:20:00"}
     executor: *env
     runtime:
       kind: python_script
       script: scripts/cpptraj_batch.py
-      args: route --trajectories ${trajectories} --out ${staged} --route ${route}
+      args: route --trajectories ${trajectories} --mask ${mask} --out ${staged} --route ${route}
     target: {ref: cpu}
 
   # One clone per system; ${per_system} is the clone's slot dir (per_system/<name>/).
   - kind: horus_map
     id: analyze
     name: Analyze trajectories
-    description: cpptraj per system - autoimage when periodic, strip water and ions, RMSD to the first frame or ref, mass-weighted radius of gyration, RMSF per residue after a fit to the average, solute hydrogen bonds, hierarchical clustering with representative structures, and a figure.
+    description: cpptraj per system - autoimage when the topology or trajectory has a box, strip water and ions, RMSD to the first frame or ref, mass-weighted radius of gyration and hydrogen bonds of the protein and nucleic residues (the whole solute when there are none), RMSF per residue after a fit to the average, hierarchical clustering with representative structures, and a figure.
     over:
       input_id: staged
       as: item
@@ -135,6 +139,7 @@ tasks:
 
 edges:
   - {source: artifact-trajectories, source_output: trajectories, target: route, target_input: trajectories}
+  - {source: artifact-mask, source_output: mask, target: route, target_input: mask}
   - {source: route, source_output: staged, target: analyze, target_input: staged}
   - {source: artifact-trajectories, source_output: trajectories, target: analyze, target_input: trajectories}
   - {source: artifact-mask, source_output: mask, target: analyze, target_input: mask}

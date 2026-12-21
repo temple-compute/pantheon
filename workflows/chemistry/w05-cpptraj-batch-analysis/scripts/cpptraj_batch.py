@@ -13,13 +13,12 @@ import html
 import json
 import math
 import re
-import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-TOPOLOGY_EXT = {".prmtop", ".parm7", ".top"}
+TOPOLOGY_EXT = {".prmtop", ".parm7"}
 TRAJ_EXT = {".nc", ".ncdf", ".mdcrd", ".crd", ".x", ".dcd", ".xtc", ".trr"}
 REF_EXT = {".rst7", ".ncrst", ".inpcrd", ".pdb"}
 SOLVENT = {
@@ -55,7 +54,7 @@ def cpptraj_frames(top: Path, traj: Path) -> int:
     """Frame count via `cpptraj -tl`; raises with cpptraj's message on a mismatch."""
     r = subprocess.run(
         ["cpptraj", "-p", str(top), "-y", str(traj), "-tl"],
-        capture_output=True, text=True, timeout=600,
+        capture_output=True, text=True, timeout=600, check=False,
     )
     m = re.search(r"Frames:\s*(\d+)", r.stdout)
     if r.returncode or not m:
@@ -71,7 +70,7 @@ def cpptraj_frames(top: Path, traj: Path) -> int:
 
 # ---------------------------------------------------------------- route
 def cmd_route(a):
-    r = subprocess.run(["cpptraj", "--defines"], capture_output=True, text=True)
+    r = subprocess.run(["cpptraj", "--defines"], capture_output=True, text=True, check=False)
     print("cpptraj build:", (r.stdout + r.stderr).strip())
     src = Path(a.trajectories)
     staged = Path(a.out)
@@ -90,7 +89,7 @@ def cmd_route(a):
         tops, trajs, refs = find_files(entry)
         try:
             if len(tops) != 1:
-                raise ValueError(f"needs exactly one topology (.prmtop, .parm7 or .top), found {len(tops)}")
+                raise ValueError(f"needs exactly one Amber topology (.prmtop or .parm7), found {len(tops)}")
             if not trajs:
                 raise ValueError("no trajectory file (.nc, .ncdf, .mdcrd, .crd, .x, .dcd, .xtc, .trr)")
             settings = {}
@@ -103,7 +102,29 @@ def cmd_route(a):
             frames = {t.name: cpptraj_frames(tops[0], t) for t in trajs}
             if not sum(frames.values()):
                 raise ValueError("the trajectories hold no frames")
-        except (ValueError, json.JSONDecodeError, subprocess.TimeoutExpired) as e:
+            masks = system_masks(tops[0])
+            fit = settings.get("mask") or (a.mask if a.mask not in ("", "auto") else None) or masks["fit"]
+            if not count_selected(masks["solute_parm"], fit):
+                raise ValueError(
+                    f"mask {fit} selects no atoms; residue numbers count solute residues only"
+                    f" (1-{len(masks['resnames'])}), without water and ions"
+                )
+            ref_name = settings.get("reference") or (refs[0].name if refs else None)
+            ref_mode = None
+            if ref_name:
+                if not (entry / ref_name).is_file():
+                    raise ValueError(f"reference {ref_name} not found")
+                n = reference_atoms(entry / ref_name)
+                if n == masks["atoms"]:
+                    ref_mode = "full"
+                elif n == masks["solute_atoms"]:
+                    ref_mode = "solute"
+                else:
+                    raise ValueError(
+                        f"reference {ref_name} has {n} atoms; it needs all {masks['atoms']} atoms of the"
+                        f" topology or the {masks['solute_atoms']} solute atoms, in topology order"
+                    )
+        except (ValueError, OSError, json.JSONDecodeError, subprocess.TimeoutExpired) as e:
             rejected.append({"system": name, "reason": str(e)})
             continue
         check = {
@@ -111,7 +132,8 @@ def cmd_route(a):
             "topology": tops[0].name,
             "trajectories": [t.name for t in trajs],
             "frames": frames,
-            "reference": refs[0].name if refs else None,
+            "reference": ref_name,
+            "reference_mode": ref_mode,
             "settings": settings,
         }
         (staged / name).mkdir(exist_ok=True)
@@ -143,6 +165,11 @@ def ranges(nums):
 
 
 def system_masks(top: Path):
+    """Masks for the solute after `strip`, which renumbers the kept residues 1..N.
+
+    `solute_orig` selects the solute in the original topology (for `strip` and the
+    reference); every other mask and the residue names use post-strip numbers.
+    """
     import parmed
 
     parm = parmed.load_file(str(top))
@@ -152,30 +179,50 @@ def system_masks(top: Path):
         if res.name.strip().upper() in SOLVENT or len(res.atoms) == 1:
             continue  # water and monatomic ions
         solute.append(i)
+        new = len(solute)
         if {"N", "CA", "C"} <= names:
-            protein.append(i)
+            protein.append(new)
         elif "C4'" in names and ("P" in names or "O3'" in names):
-            nucleic.append(i)
+            nucleic.append(new)
     if not solute:
         raise ValueError("no solute: every residue looks like water or an ion")
-    solute_mask = ":" + ranges(solute)
+    solute_orig = ":" + ranges(solute)
     if protein:
         fit, kind = f":{ranges(protein)}@CA", "protein C-alpha"
     elif nucleic:
         fit, kind = f":{ranges(nucleic)}@C4'", "nucleic C4'"
     else:
-        fit, kind = f"{solute_mask}&!@H=", "solute heavy atoms"
-    resnames = {i: parm.residues[i - 1].name for i in solute}
+        fit, kind = "!@H=", "solute heavy atoms"
+    macro = sorted(protein + nucleic)
+    # Rg and H-bonds on protein and nucleic residues when there are any, so lipids
+    # and cofactors do not dominate them; otherwise on the whole solute.
+    core = f":{ranges(macro)}" if macro else "*"
     return {
-        "solute": solute_mask,
+        "solute_orig": solute_orig,
+        "solute_parm": parm[solute_orig],
         "fit": fit,
         "fit_kind": kind,
-        "heavy": f"{solute_mask}&!@H=",
-        "periodic": parm.box is not None,
+        "core": core,
+        "core_heavy": f"{core}&!@H=" if macro else "!@H=",
+        "core_kind": "protein and nucleic residues" if macro else "solute",
         "atoms": len(parm.atoms),
         "solute_atoms": sum(len(parm.residues[i - 1].atoms) for i in solute),
-        "resnames": resnames,
+        "resnames": {n: parm.residues[i - 1].name for n, i in enumerate(solute, start=1)},
     }
+
+
+def count_selected(parm, mask: str) -> int:
+    import parmed
+
+    return sum(1 for _ in parmed.amber.AmberMask(parm, mask).Selected())  # yields atom indices
+
+
+def reference_atoms(path: Path) -> int:
+    import parmed
+
+    if path.suffix.lower() == ".pdb":
+        return len(parmed.load_file(str(path)).atoms)
+    return parmed.amber.Rst7.open(str(path)).natom
 
 
 # ---------------------------------------------------------------- analyze
@@ -204,26 +251,31 @@ def cmd_analyze(a):
     masks = system_masks(top)
     user_mask = settings.get("mask") or (a.mask if a.mask not in ("", "auto") else None)
     fit = user_mask or masks["fit"]
-    import parmed
-
-    if not any(parmed.amber.AmberMask(parmed.load_file(str(top)), fit).Selected()):
-        raise SystemExit(f"mask {fit} selects no atoms in {check['topology']}")
+    fit_atoms = count_selected(masks["solute_parm"], fit)
+    if not fit_atoms:  # route checks this too
+        raise SystemExit(f"mask {fit} selects no solute atoms")
     used = math.ceil(sum(check["frames"].values()) / stride)
     sieve = math.ceil(used / MAX_CLUSTER_FRAMES) if used > MAX_CLUSTER_FRAMES else 1
 
     lines = [f"parm {top}"]
     lines += [f"trajin {src / t} 1 last {stride}" for t in check["trajectories"]]
-    ref_name = settings.get("reference") or check["reference"]
-    if ref_name:
-        lines.append(f"reference {src / ref_name} [REF]")
-    if masks["periodic"]:
-        lines.append("autoimage")
-    lines.append(f"strip !({masks['solute']}) outprefix solute")
+    ref_name = check["reference"]
+    if check.get("reference_mode") == "solute":
+        # a solute-only reference is read with the solute topology
+        masks["solute_parm"].save(str(out / "solute_ref.parm7"), overwrite=True)
+        lines.insert(1, f"parm {(out / 'solute_ref.parm7').resolve()} [solu]")  # after the main parm, which trajin uses
+        lines.append(f"reference {src / ref_name} parm [solu] [REF]")
+    elif ref_name:
+        # load only the solute atoms so the reference matches the stripped frames atom for atom
+        lines.append(f"reference {src / ref_name} {masks['solute_orig']} [REF]")
+    # autoimage takes the box from the topology or the trajectory; cpptraj skips it without one
+    lines.append("autoimage")
+    lines.append(f"strip !({masks['solute_orig']}) outprefix solute")
     ref_kw = "ref [REF]" if ref_name else "first"
     lines += [
         f"rms RMSD {fit} {ref_kw} out rmsd.dat",
-        f"radgyr ROG {masks['heavy']} out rog.dat mass nomax",
-        f"hbond HB {masks['solute']} out hbond_count.dat avgout hbond_avg.dat",
+        f"radgyr ROG {masks['core_heavy']} out rog.dat mass nomax",
+        f"hbond HB {masks['core']} out hbond_count.dat avgout hbond_avg.dat",
         "average crdset AVG",
         "createcrd CRD",
         "run",
@@ -238,12 +290,13 @@ def cmd_analyze(a):
     ]
     (out / "cpptraj.in").write_text("\n".join(lines) + "\n")
     t0 = time.time()
-    r = subprocess.run(["cpptraj", "-i", "cpptraj.in"], cwd=out, capture_output=True, text=True)
+    r = subprocess.run(["cpptraj", "-i", "cpptraj.in"], cwd=out, capture_output=True, text=True, check=False)
     (out / "cpptraj.log").write_text(r.stdout + r.stderr)
     if r.returncode or "Error:" in r.stdout:
         err = [ln.strip() for ln in (r.stdout + r.stderr).splitlines() if "rror" in ln]
         raise SystemExit(f"cpptraj failed: {err[0] if err else r.returncode}")
     wall = time.time() - t0
+    periodic = "Setup incomplete for [autoimage]" not in r.stdout + r.stderr
 
     rmsd = [float(x[1]) for x in read_dat(out / "rmsd.dat")]
     rog = [float(x[1]) for x in read_dat(out / "rog.dat")]
@@ -258,8 +311,10 @@ def cmd_analyze(a):
         "stride": stride,
         "atoms": masks["atoms"],
         "solute_atoms": masks["solute_atoms"],
-        "periodic": masks["periodic"],
+        "periodic": periodic,
         "fit_mask": fit,
+        "fit_atoms": fit_atoms,
+        "rg_hbond_atoms": masks["core_kind"],
         "fit_kind": "user mask" if user_mask else masks["fit_kind"],
         "reference": ref_name or "first frame",
         "rmsd_mean_A": round(sum(rmsd) / len(rmsd), 3),
@@ -294,14 +349,15 @@ def plot(out, rmsd, rog, rmsf, cnum, name):
 
     fig, ax = plt.subplots(2, 2, figsize=(10, 6.5))
     fr = range(1, len(rmsd) + 1)
+    xl = "frame (after stride)"
     ax[0, 0].plot(fr, rmsd, lw=0.8)
-    ax[0, 0].set(title="RMSD", xlabel="frame", ylabel="Å")
+    ax[0, 0].set(title="RMSD", xlabel=xl, ylabel="Å")
     ax[0, 1].plot(fr, rog, lw=0.8, color="tab:green")
-    ax[0, 1].set(title="Radius of gyration", xlabel="frame", ylabel="Å")
+    ax[0, 1].set(title="Radius of gyration", xlabel=xl, ylabel="Å")
     ax[1, 0].bar([r for r, _ in rmsf], [v for _, v in rmsf], color="tab:orange")
     ax[1, 0].set(title="RMSF per residue", xlabel="residue", ylabel="Å")
     ax[1, 1].scatter(range(1, len(cnum) + 1), cnum, s=4, color="tab:purple")
-    ax[1, 1].set(title="Cluster per frame (0 = largest)", xlabel="frame", ylabel="cluster")
+    ax[1, 1].set(title="Cluster per frame (0 = largest)", xlabel=xl, ylabel="cluster")
     fig.suptitle(name)
     fig.tight_layout()
     fig.savefig(out / "analysis.png", dpi=110)
@@ -323,7 +379,7 @@ def cmd_summary(a):
     for name in route["accepted"]:
         f = res_dir / name / "result.json"
         if not f.exists():
-            rows.append({"system": name, "status": "failed", "reason": f"analysis failed and was dropped; see the analyze[{name}] log"})
+            rows.append({"system": name, "status": "failed", "reason": f"cpptraj failed or ran out of time and the system was dropped; see the analyze[{name}] log"})
             continue
         r = json.loads(f.read_text())
         row = {k: r.get(k) for k in FIELDS if k in r}
@@ -376,6 +432,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("route")
     r.add_argument("--trajectories", required=True)
+    r.add_argument("--mask", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--route", required=True)
     z = sub.add_parser("analyze")
@@ -391,8 +448,9 @@ def main():
     s.add_argument("--out-csv", required=True)
     s.add_argument("--out-html", required=True)
     a = ap.parse_args()
-    if a.cmd == "analyze":
+    if a.cmd in ("route", "analyze"):
         a.mask = str(read_value(a.mask)) if Path(a.mask).is_file() else a.mask
+    if a.cmd == "analyze":
         a.stride = int(read_value(a.stride)) if Path(a.stride).is_file() else int(a.stride)
         a.cluster_epsilon = (
             float(read_value(a.cluster_epsilon)) if Path(a.cluster_epsilon).is_file() else float(a.cluster_epsilon)

@@ -15,5 +15,10 @@ trajectories were run with OpenMM 8.6:
 - `mismatch/`: a Trp-cage trajectory next to the tryptophan zipper topology, to
   show how the workflow reports a system it cannot read.
 - `wrong-mask/`: the tryptophan zipper again with a `settings.json` whose mask
-  selects no atoms, to show how a system that fails during analysis is dropped
-  and reported.
+  selects no atoms, to show how a bad mask is reported before any analysis.
+- `two-chains/`: the Trp-cage and tryptophan zipper trajectories joined frame
+  by frame into one topology, Trp-cage first, then one Na+ ion, then the
+  zipper 22 Å away, so an ion sits between two chains in residue order. It is
+  not a simulation of the pair: the chains move independently. It checks that
+  masks and residue labels follow the numbering left after water and ions are
+  stripped (32 C-alpha atoms, zipper residues 21-32).
