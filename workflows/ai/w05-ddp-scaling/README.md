@@ -19,7 +19,7 @@ With the defaults on the sample text (run of 20 December 2026), throughput went 
 | 4 | gloo, CPU | 34,527 | 3.36x | 84% | 237 ms | 2.48 | 2.35 | 34 s |
 | 1 | NCCL, L4, bf16 | 210,840 | | | 9.7 ms | 2.52 | 2.44 | 1 min 14 s |
 
-The whole run billed 0.10 tokens.
+The whole run costs about 0.22 tokens.
 
 ## Pipeline
 

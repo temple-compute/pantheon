@@ -35,7 +35,7 @@ report  observed order, extrapolated value and GCI per quantity             â”€â
 
 ## Measured results
 
-One run on the defaults (Horus run 3366129c, 24 minutes, 0.11 tokens, one m7i.xlarge):
+One run on the defaults (Horus run 3366129c, 24 minutes, 0.20 tokens, one m7i.xlarge):
 
 | Level | Cells | Cd | Cl | dp | dp_cell | Solver time |
 |---|---|---|---|---|---|---|
