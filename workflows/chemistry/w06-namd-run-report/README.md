@@ -28,7 +28,7 @@ summary  one row per run, plots and dropped runs                            ─�
 
 ## Results on the samples
 
-The samples are a KcsA potassium channel in a POPC bilayer (about 63,000 atoms, CHARMM36m, NAMD 2.14 GPU-offload on 48 PEs and two P100 GPUs): 5 equilibration logs (1.75 ns) and the first 20 production logs (20 ns) with a C-alpha trajectory of one frame per ns. The run took 1 min 23 s on the CPU node for under 0.01 tokens.
+The samples are a KcsA potassium channel in a POPC bilayer (about 63,000 atoms, CHARMM36m, NAMD 2.14 GPU-offload on 48 PEs and two P100 GPUs): 5 equilibration logs (1.75 ns) and the first 20 production logs (20 ns) with a C-alpha trajectory of one frame per ns. The run took 1 min 23 s on the CPU node for under 0.02 tokens.
 
 - Production, last 10 ns: 309.3 ± 1.2 K, 5 ± 219 bar, volume drift -21 Å³/ns (0.02 standard deviations between the two halves of the window); 62 ns/day from the Benchmark lines and 61 ns/day from TIMING.
 - C-alpha RMSD 1.34 Å on average and 1.64 Å at 20 ns, radius of gyration 21.46 ± 0.07 Å. The dataset's own analysis reports a C-alpha RMSD of 1.2 to 1.6 Å over the same span.

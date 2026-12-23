@@ -36,7 +36,7 @@ A case whose solver fails stays in the table with its status and keeps its logs.
 
 ## Measured results
 
-One run on the defaults (Horus run 9ebe2e39, 14 minutes, 0.06 tokens, one m7i.xlarge):
+One run on the defaults (Horus run 9ebe2e39, 14 minutes, 0.11 tokens, one m7i.xlarge):
 
 | Re | Cd (max) | Cl (max) | St | dp | dp_cell | Solver time |
 |---|---|---|---|---|---|---|

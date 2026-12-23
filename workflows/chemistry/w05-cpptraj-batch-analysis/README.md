@@ -38,7 +38,7 @@ How each value is computed:
 
 ## Results on the samples
 
-- With the defaults, the six sample folders ran in 1 min 58 s from launch to report, for 0.01 tokens. Each map task took 1-2 s; the rest is the node and the AmberTools environment.
+- With the defaults, the six sample folders ran in 1 min 58 s from launch to report, for 0.02 tokens. Each map task took 1-2 s; the rest is the node and the AmberTools environment.
 - Trp-cage (GBn2, 80 frames over 320 ps): the C-alpha RMSD moves from about 1.2 Å to about 2.1 Å at frame 33 and stays there, and clustering at 1.5 Å splits the run into 3 clusters (60%, 39% and 1% of frames). The termini are the most flexible residues (Asn1 2.70 Å, Ser20 2.12 Å).
 - Tryptophan zipper 2 (GBn2, 140 frames over 560 ps) stays within 1.06 Å of its first frame, in one cluster, with 4.1 hydrogen bonds on average.
 - Chignolin in OPC water (3,924 atoms, 40 frames over 200 ps) is imaged and stripped to its 138 solute atoms; RMSD stays under 1.31 Å, in one cluster.
