@@ -30,9 +30,11 @@ cd pantheon
 cd workflows/drug-discovery/w01-boltz2-virtual-screening
 uv sync
 # or, if you prefer pip:
-# pip install horus-runtime horus-environments
+# pip install 'horus-runtime[all]'
 
-# 4. Run the workflow
+# 4. In workflow.yaml, set each `terraform` target to `{kind: local}`
+
+# 5. Run the workflow on this machine
 uv run horus run workflow.yaml
 ```
 

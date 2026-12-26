@@ -8,7 +8,7 @@ Base and k-mer composition of a genome assembly over fixed windows: a native por
 
 ## Overview
 
-Runs the route `nextflow run sanger-tol/sequencecomposition -r 1.3.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: the assembly is decompressed and indexed, fasta_windows measures GC, base and k-mer content over fixed windows, and every column and k-mer table listed in the pipeline's `assets/fasta_windows.csv` is written as a bgzip-compressed, tabix-indexed track. The workflow has 5 tasks. Every task runs on one managed m7i.large node (2 vCPU, 8 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
+Runs the route `nextflow run sanger-tol/sequencecomposition -r 1.3.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: the assembly is decompressed and indexed, fasta_windows measures GC, base and k-mer content over fixed windows, and every column and k-mer table listed in the pipeline's `assets/fasta_windows.csv` is written as a bgzip-compressed, tabix-indexed track. The workflow has 5 tasks. Every task runs on one managed m7i.large node (2 vCPU, 8 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it on your own machine, set `node` to `{kind: local}` and install the plugins with `pip install 'horus-runtime[all]'`.
 
 ## Pipeline
 
