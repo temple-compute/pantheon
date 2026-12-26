@@ -27,16 +27,21 @@ git clone https://github.com/temple-compute/pantheon
 cd pantheon
 
 # 3. Install horus-runtime from inside any workflow directory
-cd workflows/drug-discovery/w01-boltz2-virtual-screening
+cd workflows/bioinformatics/w01-flu-segments-starter
 uv sync
 # or, if you prefer pip:
 # pip install 'horus-runtime[all]'
 
-# 4. In workflow.yaml, set each `terraform` target to `{kind: local}`
-
-# 5. Run the workflow on this machine
+# 4. Run the workflow: about 10 seconds on a laptop, no GPU
 uv run horus run workflow.yaml
+
+# 5. Open the report (on Linux, xdg-open)
+open horus_workflow_results/results/report.html
 ```
+
+This one checks a small set of influenza sequences, translates them to proteins and builds an HTML report. The first run downloads about 50 MB.
+
+Many other workflows have a `terraform` target, which needs Temple Compute OS. To run one of them on your machine, set each `terraform` target in its `workflow.yaml` to `{kind: local}`.
 
 > **BioExcel workflows** also require a conda-family tool (`micromamba`, `mamba`, or `conda`) on your `PATH`. Their executors build conda environments to provision GROMACS, AMBER, and related simulation tools. More on executors at [docs.templecompute.com](https://docs.templecompute.com/guides/concepts).
 
