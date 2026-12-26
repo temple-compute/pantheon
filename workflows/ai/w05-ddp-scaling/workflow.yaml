@@ -38,8 +38,8 @@ _small: &small
 # after it: c7i.4xlarge (16 vCPU, 32 GiB) for the CPU runs and g6.xlarge
 # (4 vCPU, 16 GiB, one NVIDIA L4 with 24 GB) for the GPU run and the report.
 # Each managed target is one machine, so no run here spans two nodes. To run on
-# this machine instead, set both to `{kind: local}`; for a remote host, to
-# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# this machine instead, set both to `{kind: local}` and install the plugins:
+# `pip install 'horus-runtime[all]'`.
 targets:
   cpu: {kind: terraform, instance_type: c7i.4xlarge}
   gpu: {kind: terraform, instance_type: g6.xlarge}

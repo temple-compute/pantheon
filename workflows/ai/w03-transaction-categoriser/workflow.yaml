@@ -27,6 +27,8 @@ _small: &small
 # and set gpus: 1 on the train task, e.g.
 #   trainer: {kind: terraform, instance_type: g6.xlarge, gpus: 1}
 # train.py uses CUDA whenever the trainer has a GPU and records which ran.
+# To run on this machine instead, set both to `{kind: local}` and install the
+# plugins: `pip install 'horus-runtime[all]'`.
 targets:
   small_cpu: {kind: terraform, instance_type: m7i.large}
   trainer: {kind: terraform, instance_type: m7i.xlarge}

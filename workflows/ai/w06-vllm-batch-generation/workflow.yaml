@@ -28,8 +28,7 @@ _stdlib: &stdlib
 # the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4
 # with 24 GB). The map's clones share that node and its one GPU, so they run
 # one after another. To run on this machine instead, set `node` to
-# `{kind: local}`; for a remote host, to
-# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# `{kind: local}` and install the plugins: `pip install 'horus-runtime[all]'`.
 targets:
   node: {kind: terraform, instance_type: g6.xlarge}
 

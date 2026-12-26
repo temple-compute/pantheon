@@ -845,13 +845,6 @@ max_concurrency: 16
 _target: &target
   kind: local
 
-# Run on a remote node instead: point every task at this anchor.
-# _target: &target
-#   kind: ssh
-#   host: bench-node.example.org
-#   username: ubuntu
-#   working_directory: /home/ubuntu/horus
-
 # Containers (.command.run docker lines); `user: host` runs them as the
 # calling user, as nf-core's `-u $(id -u):$(id -g)` does.
 """
@@ -868,20 +861,13 @@ CHAINED = """
 
 LOCAL_TARGET = """_target: &target
   kind: local
-
-# Run on a remote node instead: point every task at this anchor.
-# _target: &target
-#   kind: ssh
-#   host: bench-node.example.org
-#   username: ubuntu
-#   working_directory: /home/ubuntu/horus
 """
 
 NODE_TARGET = """# Every task runs on one managed node that Temple Compute OS provisions for
 # the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
-# type that fits the largest request (4 cpus / 15 GB, the test profile's cap). To run on this machine instead,
-# set `node` to `{kind: local}`; for a remote host, to
-# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# type that fits the largest request (4 cpus / 15 GB, the test profile's cap).
+# To run on this machine instead, set `node` to `{kind: local}` and install the
+# plugins: `pip install 'horus-runtime[all]'`.
 targets:
   node: {kind: terraform, instance_type: m7i.xlarge}
 

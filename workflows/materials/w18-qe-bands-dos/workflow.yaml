@@ -8,8 +8,9 @@ name: QE Bands and DOS
 # Every task runs on one managed node that Temple Compute OS provisions for
 # the run and destroys after it: m7i.xlarge (2 physical cores, 4 vCPU,
 # 16 GiB) runs two structures at once, two MPI ranks each as two k-point
-# pools (-nk 2); a structure that runs alone has both physical cores. To run on this machine instead, set `node` to `{kind: local}`; for a
-# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# pools (-nk 2); a structure that runs alone has both physical cores. To run on
+# this machine instead, set `node` to `{kind: local}` and install the plugins:
+# `pip install 'horus-runtime[all]'`.
 targets:
   node: {kind: terraform, instance_type: m7i.xlarge}
 

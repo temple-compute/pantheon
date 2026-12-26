@@ -26,8 +26,7 @@ name: nf-core bacass
 # the run and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) is the smallest
 # type that fits the largest request (the test profile caps processes at
 # 4 cpus / 15 GB). To run on this machine instead, set `node` to
-# `{kind: local}`; for a remote host, to
-# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# `{kind: local}` and install the plugins: `pip install 'horus-runtime[all]'`.
 targets:
   node: {kind: terraform, instance_type: m7i.xlarge}
 
