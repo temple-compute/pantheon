@@ -10,7 +10,7 @@ name: PySCF Batch DFT
 # Both targets are managed nodes that Temple Compute OS provisions for the run
 # and destroys after it: m7i.xlarge (4 vCPU, 16 GiB) and g6.xlarge (4 vCPU,
 # 16 GiB, one NVIDIA L4 24 GB). To run on this machine instead, set a target to
-# `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# `{kind: local}` and install the plugins: `pip install 'horus-runtime[all]'`.
 targets:
   cpu: {kind: terraform, instance_type: m7i.xlarge}
   gpu: {kind: terraform, instance_type: g6.xlarge}

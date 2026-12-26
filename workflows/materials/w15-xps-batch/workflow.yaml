@@ -6,8 +6,8 @@ name: XPS Batch
 # One uv env shared by every task and map clone. environment_dir resolves
 # against <target dir>/<task id>/<execution id>/, so ../../ is the target root.
 # Every task runs on one managed node that Temple Compute OS provisions for
-# the run and destroys after it. To run on this machine instead, set `node`
-# to `{kind: local}`; for a remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# the run and destroys after it. To run on this machine instead, set `node` to
+# `{kind: local}` and install the plugins: `pip install 'horus-runtime[all]'`.
 targets:
   node: {kind: terraform, instance_type: m7i.xlarge}
 

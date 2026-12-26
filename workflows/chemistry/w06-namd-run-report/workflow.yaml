@@ -8,8 +8,8 @@ name: NAMD Run Report
 # <target dir>/<task id>/<execution id>/, so ../../ is the target root.
 # The target is a managed node that Temple Compute OS provisions for the run
 # and destroys after it: m7i.xlarge (4 vCPU, 16 GiB). To run on this machine
-# instead, set it to `{kind: local}`; for a remote host, to
-# `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# instead, set it to `{kind: local}` and install the plugins:
+# `pip install 'horus-runtime[all]'`.
 targets:
   cpu: {kind: terraform, instance_type: m7i.xlarge}
 

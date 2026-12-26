@@ -3,8 +3,8 @@ name: Tiny LLM From Scratch - TinyStories Pretrain and Sample
 
 # Every task runs on one managed node that Temple Compute OS provisions for
 # the run and destroys after it: g6.xlarge (4 vCPU, 16 GiB, one NVIDIA L4).
-# To run on this machine instead, set `node` to `{kind: local}`; for a
-# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# To run on this machine instead, set `node` to `{kind: local}` and install the
+# plugins: `pip install 'horus-runtime[all]'`.
 targets:
   node: {kind: terraform, instance_type: g6.xlarge}
 

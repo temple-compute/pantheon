@@ -8,7 +8,7 @@ Polygenic scores for target genotypes from PGS Catalog scoring files: a native p
 
 ## Overview
 
-Runs the route `nextflow run pgscatalog/pgsc_calc -r v2.3.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: scoring files are formatted, target variants are relabelled with PLINK 2 and matched against every scoring file per samplesheet row, matches are combined with the minimum-overlap check, PLINK 2 scores each split scoring file, and the scores are aggregated into a table and the pipeline's Quarto report. Per-row steps are `horus_map` stages. The workflow has 8 tasks (2 maps). Every task runs on one managed m7i.large node (2 vCPU, 8 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it with `horus run` on your own machine, set `node` to `{kind: local}`.
+Runs the route `nextflow run pgscatalog/pgsc_calc -r v2.3.0 -profile test,docker` takes, as Horus tasks with the same containers, rendered command lines and per-process cpus/memory: scoring files are formatted, target variants are relabelled with PLINK 2 and matched against every scoring file per samplesheet row, matches are combined with the minimum-overlap check, PLINK 2 scores each split scoring file, and the scores are aggregated into a table and the pipeline's Quarto report. Per-row steps are `horus_map` stages. The workflow has 8 tasks (2 maps). Every task runs on one managed m7i.large node (2 vCPU, 8 GiB, the `node` target) that Temple Compute OS provisions for the run and removes after it. To run it on your own machine, set `node` to `{kind: local}` and install the plugins with `pip install 'horus-runtime[all]'`.
 
 ## Pipeline
 

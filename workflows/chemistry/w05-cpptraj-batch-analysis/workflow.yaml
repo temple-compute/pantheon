@@ -11,8 +11,8 @@ name: cpptraj Batch Trajectory Analysis
 # environment_dir resolves against <target dir>/<task id>/<execution id>/,
 # so ../../ is the target root. The target is a managed m7i.xlarge (4 vCPU,
 # 16 GiB) that Temple Compute OS provisions for the run and destroys after
-# it. To run on this machine instead, set it to `{kind: local}`; for a
-# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# it. To run on this machine instead, set it to `{kind: local}` and install the
+# plugins: `pip install 'horus-runtime[all]'`.
 targets:
   cpu: {kind: terraform, instance_type: m7i.xlarge}
 

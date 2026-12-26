@@ -34,13 +34,6 @@ name: nf-core bacass chained
 _target: &target
   kind: local
 
-# Run on a remote node instead: point every task at this anchor.
-# _target: &target
-#   kind: ssh
-#   host: bench-node.example.org
-#   username: ubuntu
-#   working_directory: /home/ubuntu/horus
-
 # Containers (.command.run docker lines); `user: host` runs them as the
 # calling user, as nf-core's `-u $(id -u):$(id -g)` does.
 _img:

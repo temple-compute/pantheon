@@ -9,8 +9,8 @@ name: LAMMPS EAM Temperature Sweep
 # Every task runs on one managed node that Temple Compute OS provisions for
 # the run and destroys after it: c7i.4xlarge (16 vCPU, 32 GiB) runs four
 # temperature points at once with 4 MPI ranks each.
-# To run on this machine instead, set `node` to `{kind: local}`; for a
-# remote host, to `{kind: ssh, host: ..., username: ..., working_directory: ...}`.
+# To run on this machine instead, set `node` to `{kind: local}` and install the
+# plugins: `pip install 'horus-runtime[all]'`.
 targets:
   node: {kind: terraform, instance_type: c7i.4xlarge}
 
