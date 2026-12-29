@@ -4,12 +4,7 @@
 
 Pretrain a decoder-only Transformer from scratch on the Pile, instruction-tune it on Alpaca/Dolly/GSM8K and score GSM8K accuracy.
 
-![Status: WIP](https://img.shields.io/badge/WIP-red) ![Domain: AI](https://img.shields.io/badge/domain-ai-blue)
-
-> [!WARNING]
-> **This workflow is not yet complete.**
->
-> The workflow is currently under development and should be considered a work in progress. Some stages may be incomplete, experimental, or subject to change. Use it for reference or testing only until it is finalized.
+![Domain: AI](https://img.shields.io/badge/domain-ai-blue)
 
 ## Overview
 
