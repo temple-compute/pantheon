@@ -43,7 +43,7 @@ clone_repo
 | `pretrain_steps` | 0 | Pretraining steps; 0 keeps the config value. Override also sets warmup to steps/20 + 1 |
 | `sft_steps` | 0 | SFT steps; 0 keeps the config epochs. Override also sets warmup to steps/20 + 1 |
 | `num_shards` | 1 | Pile training shards to stream and tokenize (1-30) |
-| `pretrain_max_tokens` | 2000000000 | Stop tokenizing after this many tokens; 0 keeps all |
+| `pretrain_max_tokens` | 2000000000 | Stop tokenizing after this many tokens; 0 keeps all. `configs/smoke` stops at 10000000 at most |
 | `max_per_source` | 40000 | Preference pairs per source (HH-RLHF, UltraFeedback) |
 
 ## References
