@@ -64,6 +64,7 @@ artifacts:
       Stop tokenizing the Pile after this many tokens; 0 keeps every token of
       the chosen shards. One shard is about 7 billion tokens and fills ~30 GB of
       disk (raw + HDF5); the default 2 billion fits an auto-provisioned node.
+      The smoke scale stops at 10 million at most.
     kind: number
     path: params/pretrain_max_tokens.txt
     value: 2000000000
@@ -145,6 +146,7 @@ tasks:
         name: Pretraining token cap
         kind: number
         path: params/pretrain_max_tokens.txt
+      - *config_scale
     outputs:
       - id: pile_train_h5
         name: Pretraining train tokens
@@ -163,7 +165,9 @@ tasks:
         --num_shards ${num_shards}
         --raw_dir data/pretrain_raw
         --out $pile_train_h5
-        $$([ ${pretrain_max_tokens} -gt 0 ] && echo --max_tokens ${pretrain_max_tokens})
+        $$(n=${pretrain_max_tokens};
+        [ ${config_scale} = configs/smoke ] && { [ $$n -eq 0 ] || [ $$n -gt 10000000 ]; } && n=10000000;
+        [ $$n -gt 0 ] && echo --max_tokens $$n)
     target: {ref: node}
 
   - kind: horus_task
@@ -356,6 +360,10 @@ tasks:
         name: SFT packed train rows
         kind: file
         path: data/sft/sft_packed.h5
+      - id: sft_dev_h5
+        name: SFT packed dev rows
+        kind: file
+        path: data/sft/sft_dev_packed.h5
       - *config_scale
       - id: sft_steps
         name: SFT steps
@@ -383,6 +391,7 @@ tasks:
         --config ${repo_dir}/${config_scale}/sft.json
         --pretrained_ckpt $pretrained_ckpt
         --data_path $sft_train_h5
+        --dev_path $sft_dev_h5
         --out_ckpt $sft_ckpt
         --ckpt_dir ckpts
         --log_dir logs
@@ -485,6 +494,11 @@ edges:
     target: train_sft
     target_input: sft_train_h5
 
+  - source: prepare_sft_data
+    source_output: sft_dev_h5
+    target: train_sft
+    target_input: sft_dev_h5
+
   - source: clone_repo
     source_output: repo_dir
     target: eval_sft
@@ -508,6 +522,11 @@ edges:
   - source: artifact-config_scale
     source_output: config_scale
     target: prepare_sft_data
+    target_input: config_scale
+
+  - source: artifact-config_scale
+    source_output: config_scale
+    target: prepare_pretrain_train
     target_input: config_scale
 
   - source: artifact-pretrain_steps
