@@ -6,8 +6,6 @@ Pretrain a tiny decoder-only Transformer from scratch on TinyStories and sample 
 
 ![Domain: AI](https://img.shields.io/badge/domain-ai-blue) ![horus-runtime](https://img.shields.io/badge/horus--runtime-workflow-green)
 
-<img width="1080" height="929" alt="train-llm-cropped" src="https://github.com/user-attachments/assets/6b4a80ef-bf49-473d-9e85-c76f69373673" />
-
 ## Overview
 
 A small-data companion to [W-28](../w01-train-llm/README.md): pretrains the same from-scratch decoder-only Transformer ([train-llm-from-scratch](https://github.com/FareedKhan-dev/train-llm-from-scratch), commit `bdd480a`) on [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories) and samples a story from the checkpoint. The workflow has 5 tasks.
